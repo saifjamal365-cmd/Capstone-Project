@@ -1,0 +1,27 @@
+# ── Personal data: NEVER commit (exports, cleaned data, local-only work) ──
+data/local/
+data/raw/
+data/processed/
+*.pdf
+*.csv
+*.xlsx
+
+# ── Secrets ──
+.env
+.env.*
+!.env.example
+
+# ── Python ──
+.venv/
+__pycache__/
+*.pyc
+
+# ── OS / editor ──
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# ── Supabase local ──
+supabase/.temp/
+supabase/.branches/

@@ -1,0 +1,7 @@
+fastapi==0.*
+uvicorn[standard]==0.*
+pydantic-settings==2.*
+supabase==2.*
+numpy==2.*
+# Added when we build the mentor engine (large download, ~1 GB with torch):
+# sentence-transformers==5.*
