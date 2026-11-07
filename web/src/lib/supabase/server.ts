@@ -1,8 +1,12 @@
 // Supabase client for code that runs on the server (server components, actions, route handlers).
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 
 export async function createClient() {
+  // Database reads are per user and per request: never prerender them.
+  // (The auth library also reads the clock, which is only allowed at request time.)
+  await connection();
   const cookieStore = await cookies();
 
   return createServerClient(

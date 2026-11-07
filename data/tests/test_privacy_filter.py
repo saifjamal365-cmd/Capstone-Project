@@ -57,9 +57,21 @@ def test_useful_data_kept():
     assert out["achievements"][0]["title"].startswith("1st place, HTU Hackathon 2024")
 
 
-@pytest.mark.parametrize("text", ["2021 - 2025", "Sep 2022 – Jun 2026", "Built an app used by 1200 students"])
+@pytest.mark.parametrize("text", ["2021 - 2025", "2024-06-01", "Sep 2022 – Jun 2026", "Built an app used by 1200 students"])
 def test_dates_and_numbers_not_mistaken_for_phones(text):
     assert scrub_text(text) == text
+
+
+@pytest.mark.parametrize("text", ["Pursuing my Bachelor's (3.8/4 GPA) in AI", "Intern at Gpa(3.86)",
+                                  "Award for keeping a 4.0 GPA for two years", "CGPA: 3.4 out of 4"])
+def test_gpa_in_any_order_is_removed(text):
+    out = scrub_text(text)
+    assert not any(n in out for n in ("3.8", "3.86", "4.0", "3.4")), out
+
+
+def test_bio_keeps_clean_sentences():
+    out = filter_record({"full_name": "X", "bio": "I love data. My nationality is Jordanian. Reach me at x@y.com"})
+    assert out["bio"] == "I love data. Reach me at"
 
 
 def test_processed_output_is_clean():
