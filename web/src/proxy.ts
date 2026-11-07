@@ -21,8 +21,23 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  await supabase.auth.getUser(); // refreshes the session cookie if needed
+  // refreshes the session cookie if needed
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  // Everything except the sign-in pages needs a signed-in member.
+  const path = request.nextUrl.pathname;
+  const isAuthPage = path === "/login" || path === "/signup";
+  if (!user && !isAuthPage) return redirectKeepingCookies(request, response, "/login");
+  if (user && isAuthPage) return redirectKeepingCookies(request, response, "/");
   return response;
+}
+
+function redirectKeepingCookies(request: NextRequest, from: NextResponse, to: string) {
+  const res = NextResponse.redirect(new URL(to, request.url));
+  from.cookies.getAll().forEach((c) => res.cookies.set(c));
+  return res;
 }
 
 export const config = {

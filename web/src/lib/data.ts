@@ -1,0 +1,211 @@
+// Database reads used by the pages. Server only. Row-level security decides what each user may see.
+import { createClient } from "@/lib/supabase/server";
+import { currentRole } from "@/lib/format";
+import type { CurrentRole, Experience, FullProfile, MyProfile, ProfileSummary, Stage } from "@/lib/types";
+
+const SUMMARY = "id, full_name, headline, stage, major, graduation_year";
+const EXP_LITE = "experiences(title, type, start_date, end_date, companies(name))";
+
+type ExpLite = Pick<Experience, "title" | "type" | "start_date" | "end_date" | "companies">;
+export type PersonCard = ProfileSummary & { role: CurrentRole };
+
+function toCard(row: ProfileSummary & { experiences?: ExpLite[] }): PersonCard {
+  const { experiences, ...rest } = row;
+  return { ...rest, role: currentRole(experiences ?? []) };
+}
+
+/** Keep only letters, digits, spaces and a few safe symbols (the text goes into a PostgREST filter). */
+function safe(text: string) {
+  return text.replace(/[^\p{L}\p{N} .+#-]/gu, " ").trim().slice(0, 60);
+}
+
+export async function getProfile(id: string): Promise<FullProfile | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("profiles")
+    .select(
+      `${SUMMARY}, bio, linkedin_url, auth_user_id, open_to_mentor, career_goal,
+       experiences(id, title, type, start_date, end_date, description, companies(name)),
+       projects(id, title, description, technologies),
+       milestones(id, type, title, description, happened_on),
+       profile_skills(skills(name))`,
+    )
+    .eq("id", id)
+    .maybeSingle();
+  return data as FullProfile | null;
+}
+
+export type PeopleFilters = {
+  q?: string;
+  stage?: string;
+  major?: string;
+  year?: string;
+  skill?: string;
+  company?: string;
+  page?: number;
+};
+
+export const PAGE_SIZE = 20;
+
+export async function searchPeople(f: PeopleFilters) {
+  const supabase = await createClient();
+  const skill = f.skill ? safe(f.skill) : "";
+  const company = f.company ? safe(f.company) : "";
+  const select = [
+    SUMMARY,
+    company
+      ? "experiences!inner(title, type, start_date, end_date, companies!inner(name))"
+      : EXP_LITE,
+    skill ? "profile_skills!inner(skills!inner(name))" : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  let query = supabase.from("profiles").select(select, { count: "exact" });
+  const q = f.q ? safe(f.q) : "";
+  if (q) query = query.or(`full_name.ilike.%${q}%,headline.ilike.%${q}%,major.ilike.%${q}%`);
+  if (f.stage && ["student", "intern", "graduate"].includes(f.stage)) query = query.eq("stage", f.stage as Stage);
+  if (f.major) query = query.eq("major", f.major);
+  if (f.year && /^\d{4}$/.test(f.year)) query = query.eq("graduation_year", Number(f.year));
+  if (skill) query = query.ilike("profile_skills.skills.name", skill);
+  if (company) query = query.ilike("experiences.companies.name", `%${company}%`);
+
+  const page = Math.max(1, f.page ?? 1);
+  const { data, count, error } = await query
+    .order("full_name")
+    .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as unknown as (ProfileSummary & { experiences?: ExpLite[] })[];
+  return { people: rows.map(toCard), total: count ?? 0, page };
+}
+
+export async function getMajors(): Promise<string[]> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("profiles").select("major").not("major", "is", null);
+  return [...new Set((data ?? []).map((r) => r.major as string))].sort();
+}
+
+export async function getStageCounts() {
+  const supabase = await createClient();
+  const stages: Stage[] = ["student", "intern", "graduate"];
+  const counts = await Promise.all(
+    stages.map((s) => supabase.from("profiles").select("id", { count: "exact", head: true }).eq("stage", s)),
+  );
+  return Object.fromEntries(stages.map((s, i) => [s, counts[i].count ?? 0])) as Record<Stage, number>;
+}
+
+export async function getMySkills(profileId: string): Promise<string[]> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("profile_skills").select("skills(name)").eq("profile_id", profileId);
+  return ((data ?? []) as unknown as { skills: { name: string } | null }[])
+    .map((r) => r.skills?.name)
+    .filter((n): n is string => !!n);
+}
+
+// ---------- Mentor suggestions (simple rules for now; the AI service replaces this later) ----------
+
+export type MentorMatch = PersonCard & { score: number; reasons: string[]; open_to_mentor: boolean };
+
+export async function getMentorSuggestions(me: MyProfile, limit = 12): Promise<MentorMatch[]> {
+  const supabase = await createClient();
+  const mySkills = new Set((await getMySkills(me.id)).map((s) => s.toLowerCase()));
+  // a match needs a whole target role ("data scientist") or 2+ meaningful words from the goal
+  const targetPhrases = me.target_roles.map((r) => r.toLowerCase().trim()).filter(Boolean);
+  const STOP = new Set(["become", "want", "work", "working", "with", "the", "and", "for", "job", "role", "career", "company", "field"]);
+  const goalWords = [
+    ...new Set((me.career_goal ?? "").toLowerCase().split(/[^a-z0-9+#]+/).filter((w) => w.length > 2 && !STOP.has(w))),
+  ];
+
+  const { data } = await supabase
+    .from("profiles")
+    .select(`${SUMMARY}, open_to_mentor, ${EXP_LITE}, profile_skills(skills(name))`)
+    .in("stage", ["graduate", "intern"])
+    .neq("id", me.id)
+    .limit(1000);
+
+  type Row = ProfileSummary & {
+    open_to_mentor: boolean;
+    experiences: ExpLite[];
+    profile_skills: { skills: { name: string } | null }[];
+  };
+  const thisYear = new Date().getFullYear();
+
+  const scored = ((data ?? []) as unknown as Row[]).map((r) => {
+    const reasons: string[] = [];
+    let score = 0;
+    if (me.major && r.major === me.major) {
+      score += 3;
+      reasons.push(`Same major: ${r.major}`);
+    }
+    const shared = r.profile_skills
+      .map((ps) => ps.skills?.name)
+      .filter((n): n is string => !!n && mySkills.has(n.toLowerCase()));
+    if (shared.length) {
+      score += Math.min(shared.length, 5);
+      reasons.push(`${shared.length} shared skill${shared.length > 1 ? "s" : ""}: ${shared.slice(0, 3).join(", ")}`);
+    }
+    const role = currentRole(r.experiences);
+    const roleText = `${role?.title ?? ""} ${r.headline ?? ""}`.toLowerCase();
+    const wordHits = goalWords.filter((w) => new RegExp(`\\b${w.replace(/[+#]/g, "\\$&")}\\b`).test(roleText));
+    if (targetPhrases.some((t) => roleText.includes(t)) || wordHits.length >= 2) {
+      score += 3;
+      reasons.push("Works in the role you are aiming for");
+    }
+    if (role && role.type === "job") {
+      score += 1;
+      reasons.push(role.company ? `Works at ${role.company}` : `Works as ${role.title}`);
+    }
+    if (r.open_to_mentor) {
+      score += 2;
+      reasons.push("Open to mentoring");
+    }
+    if (r.graduation_year && thisYear - r.graduation_year <= 4) score += 1;
+    // strongest reason first: target role, shared skills, mentoring, workplace, major
+    const rank = (s: string) =>
+      ["Works in the role", "shared skill", "Open to", "Works ", "Same major"].findIndex((k) => s.includes(k));
+    reasons.sort((a, b) => rank(a) - rank(b));
+    return {
+      id: r.id,
+      full_name: r.full_name,
+      headline: r.headline,
+      stage: r.stage,
+      major: r.major,
+      graduation_year: r.graduation_year,
+      open_to_mentor: r.open_to_mentor,
+      role,
+      score,
+      reasons,
+    };
+  });
+
+  return scored
+    .filter((m) => m.score >= 3)
+    .sort((a, b) => b.score - a.score || a.full_name.localeCompare(b.full_name))
+    .slice(0, limit);
+}
+
+// ---------- Feed ----------
+
+export type FeedPost = {
+  id: string;
+  body: string;
+  type: string;
+  created_at: string;
+  author: ProfileSummary | null;
+  post_likes: { count: number }[];
+  post_comments: { count: number }[];
+};
+
+export async function getFeed(limit = 30): Promise<FeedPost[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("posts")
+    .select(
+      `id, body, type, created_at, author:profiles!posts_author_id_fkey(${SUMMARY}), post_likes(count), post_comments(count)`,
+    )
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as unknown as FeedPost[];
+}
