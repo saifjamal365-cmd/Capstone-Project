@@ -1,6 +1,6 @@
 -- Stub of the parts of Supabase that plain Postgres lacks (for local schema tests only).
 create schema if not exists auth;
-create table if not exists auth.users (id uuid primary key);
+create table if not exists auth.users (id uuid primary key, email text);
 create or replace function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('test.uid', true), '')::uuid $$;
 do $$ begin

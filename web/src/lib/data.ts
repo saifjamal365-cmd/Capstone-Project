@@ -19,13 +19,37 @@ function safe(text: string) {
   return text.replace(/[^\p{L}\p{N} .+#-]/gu, " ").trim().slice(0, 60);
 }
 
+/** UC-05: a restricted profile only shows its basics, unless you are the owner, an admin, or already talking with them. */
 export async function getProfile(id: string): Promise<FullProfile | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   const supabase = await createClient();
+  const { data: full } = await supabase.rpc("can_see_full_profile", { target: id });
+  if (full === false) {
+    const { data } = await supabase
+      .from("profiles")
+      .select(`${SUMMARY}, auth_user_id, verification, restricted`)
+      .eq("id", id)
+      .maybeSingle();
+    if (!data) return null;
+    return {
+      ...(data as Pick<FullProfile, "id" | "full_name" | "headline" | "stage" | "major" | "graduation_year" | "auth_user_id" | "verification" | "restricted">),
+      bio: null,
+      linkedin_url: null,
+      open_to_mentor: false,
+      seeking_mentor: false,
+      mentor_topics: [],
+      career_goal: null,
+      experiences: [],
+      projects: [],
+      milestones: [],
+      profile_skills: [],
+      limited: true,
+    };
+  }
   const { data } = await supabase
     .from("profiles")
     .select(
-      `${SUMMARY}, bio, linkedin_url, auth_user_id, open_to_mentor, career_goal,
+      `${SUMMARY}, bio, linkedin_url, auth_user_id, open_to_mentor, seeking_mentor, mentor_topics, career_goal, verification, restricted,
        experiences(id, title, type, start_date, end_date, description, companies(name)),
        projects(id, title, description, technologies),
        milestones(id, type, title, description, happened_on),
@@ -187,25 +211,122 @@ export async function getMentorSuggestions(me: MyProfile, limit = 12): Promise<M
 
 // ---------- Feed ----------
 
+export type FeedComment = {
+  id: string;
+  body: string;
+  created_at: string;
+  edited_at: string | null;
+  author: Pick<ProfileSummary, "id" | "full_name" | "stage"> | null;
+};
+
 export type FeedPost = {
   id: string;
   body: string;
   type: string;
   created_at: string;
+  edited_at: string | null;
   author: ProfileSummary | null;
   post_likes: { count: number }[];
-  post_comments: { count: number }[];
+  comments: FeedComment[];
+  liked: boolean;
 };
 
-export async function getFeed(limit = 30): Promise<FeedPost[]> {
+export const POST_TYPES = ["general", "achievement", "tip", "story", "teammate_request"] as const;
+
+export async function getFeed(opts: { meId: string; type?: string; authorId?: string; limit?: number }): Promise<FeedPost[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from("posts")
     .select(
-      `id, body, type, created_at, author:profiles!posts_author_id_fkey(${SUMMARY}), post_likes(count), post_comments(count)`,
+      `id, body, type, created_at, edited_at, author:profiles!posts_author_id_fkey(${SUMMARY}), post_likes(count),
+       comments:post_comments(id, body, created_at, edited_at, author:profiles(id, full_name, stage))`,
     )
     .order("created_at", { ascending: false })
-    .limit(limit);
+    .order("created_at", { referencedTable: "post_comments", ascending: true })
+    .limit(opts.limit ?? 30);
+  if (opts.type && (POST_TYPES as readonly string[]).includes(opts.type)) query = query.eq("type", opts.type);
+  if (opts.authorId) query = query.eq("author_id", opts.authorId);
+  const { data, error } = await query;
   if (error) throw new Error(error.message);
-  return (data ?? []) as unknown as FeedPost[];
+  const posts = (data ?? []) as unknown as Omit<FeedPost, "liked">[];
+  const { data: mine } = posts.length
+    ? await supabase.from("post_likes").select("post_id").eq("profile_id", opts.meId).in("post_id", posts.map((p) => p.id))
+    : { data: [] };
+  const liked = new Set((mine ?? []).map((r) => r.post_id as string));
+  return posts.map((p) => ({ ...p, liked: liked.has(p.id) }));
+}
+
+// ---------- Header counts ----------
+
+export async function getNavCounts(meId: string) {
+  const supabase = await createClient();
+  const [inbox, notes] = await Promise.all([
+    supabase.rpc("my_inbox"),
+    supabase.from("notifications").select("id", { count: "exact", head: true }).eq("profile_id", meId).eq("is_read", false).neq("type", "message"),
+  ]);
+  const messages = ((inbox.data ?? []) as { unread: number }[]).filter((c) => c.unread > 0).length;
+  return { messages, notifications: notes.count ?? 0 };
+}
+
+// ---------- Mentees for graduates (UC-15 from the graduate side) ----------
+
+export type MenteeMatch = PersonCard & { score: number; reasons: string[]; seeking_mentor: boolean };
+
+/** Students and interns a graduate could help: same major, shared skills, and people asking for a mentor first. */
+export async function getMenteeSuggestions(me: MyProfile, limit = 12): Promise<MenteeMatch[]> {
+  const supabase = await createClient();
+  const mySkills = new Set((await getMySkills(me.id)).map((s) => s.toLowerCase()));
+  const myTopics = new Set(me.mentor_topics.map((t) => t.toLowerCase()));
+  const { data } = await supabase
+    .from("profiles")
+    .select(`${SUMMARY}, seeking_mentor, mentor_topics, ${EXP_LITE}, profile_skills(skills(name))`)
+    .in("stage", ["student", "intern"])
+    .neq("id", me.id)
+    .limit(1000);
+  type Row = ProfileSummary & {
+    seeking_mentor: boolean;
+    mentor_topics: string[];
+    experiences: ExpLite[];
+    profile_skills: { skills: { name: string } | null }[];
+  };
+  return ((data ?? []) as unknown as Row[])
+    .map((r) => {
+      const reasons: string[] = [];
+      let score = 0;
+      if (r.seeking_mentor) {
+        score += 3;
+        reasons.push("Looking for a mentor");
+      }
+      if (me.major && r.major === me.major) {
+        score += 3;
+        reasons.push(`Same major: ${r.major}`);
+      }
+      const shared = r.profile_skills
+        .map((ps) => ps.skills?.name)
+        .filter((n): n is string => !!n && mySkills.has(n.toLowerCase()));
+      if (shared.length) {
+        score += Math.min(shared.length, 5);
+        reasons.push(`${shared.length} shared skill${shared.length > 1 ? "s" : ""}: ${shared.slice(0, 3).join(", ")}`);
+      }
+      const topics = r.mentor_topics.filter((t) => myTopics.has(t.toLowerCase()));
+      if (topics.length) {
+        score += 1;
+        reasons.push(`Wants help with ${topics.slice(0, 2).join(", ").toLowerCase()}`);
+      }
+      return {
+        id: r.id,
+        full_name: r.full_name,
+        headline: r.headline,
+        stage: r.stage,
+        major: r.major,
+        graduation_year: r.graduation_year,
+        seeking_mentor: r.seeking_mentor,
+        role: currentRole(r.experiences),
+        score,
+        reasons,
+      };
+    })
+    .filter((m) => m.score >= 3)
+    .sort((a, b) => b.score - a.score || a.full_name.localeCompare(b.full_name))
+    .slice(0, limit);
 }

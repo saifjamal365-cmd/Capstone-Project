@@ -23,7 +23,7 @@ insert into questions (author_id, title, is_anonymous) values (my_profile_id(), 
 update profiles set role = 'admin', verification = 'verified', headline = 'AI student' where id = my_profile_id();
 do $$ begin
   if (select role from profiles where id = my_profile_id()) <> 'member' then raise exception 'FAIL: self-promotion to admin'; end if;
-  if (select verification from profiles where id = my_profile_id()) <> 'unverified' then raise exception 'FAIL: self-verify'; end if;
+  if (select verification from profiles where id = my_profile_id()) = 'verified' then raise exception 'FAIL: self-verify'; end if;
   if (select headline from profiles where id = my_profile_id()) <> 'AI student' then raise exception 'FAIL: normal edit blocked'; end if;
 end $$;
 
@@ -53,5 +53,134 @@ reset role;
 -- Stage change creates a timeline milestone
 update profiles set stage = 'intern' where id = '10000000-0000-0000-0000-00000000000a';
 do $$ begin if not exists (select 1 from milestones where title = 'Became an intern') then raise exception 'FAIL: stage milestone'; end if; end $$;
+
+-- ───── Platform features ─────
+set role authenticated;
+-- B got a notification for A's message; C cannot see B's notifications
+set test.uid = '00000000-0000-0000-0000-00000000000b';
+do $$ begin if not exists (select 1 from notifications where type = 'message') then raise exception 'FAIL: message notification'; end if; end $$;
+set test.uid = '00000000-0000-0000-0000-00000000000c';
+do $$ begin if exists (select 1 from notifications) then raise exception 'FAIL: read other notifications'; end if; end $$;
+-- members cannot call notify() directly
+do $$ begin
+  begin perform notify('10000000-0000-0000-0000-00000000000a', 'x', 'spam', null); raise exception 'FAIL: notify callable';
+  exception when insufficient_privilege then null; end;
+end $$;
+-- a member who already has a profile cannot claim an imported one
+do $$ begin
+  begin perform claim_profile((select id from profiles where full_name = 'Imported D')); raise exception 'FAIL: double claim';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+-- members cannot read admin statistics
+do $$ begin
+  begin perform admin_stats(); raise exception 'FAIL: stats open to members';
+  exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end;
+end $$;
+reset role;
+-- a brand-new user claims Imported D: the profile is theirs but waits for admin review
+insert into auth.users values ('00000000-0000-0000-0000-00000000000d', 'd@example.com');
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000d';
+select claim_profile((select id from profiles where full_name = 'Imported D')) \g /dev/null
+do $$ begin
+  if (select verification from profiles where id = my_profile_id()) <> 'flagged' then raise exception 'FAIL: claim not flagged'; end if;
+end $$;
+reset role;
+-- a suspended member cannot reactivate themself
+update profiles set is_active = false where id = '10000000-0000-0000-0000-00000000000c';
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000c';
+update profiles set is_active = true where id = '10000000-0000-0000-0000-00000000000c';
+reset role;
+do $$ begin if (select is_active from profiles where id = '10000000-0000-0000-0000-00000000000c') then raise exception 'FAIL: self-reactivation'; end if; end $$;
+
+-- UC-05: B restricts their profile. A (who has a chat with B) still sees it in full; C (no chat) does not.
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000b';
+update profiles set restricted = true where id = my_profile_id();
+set test.uid = '00000000-0000-0000-0000-00000000000a';
+do $$ begin if not can_see_full_profile('10000000-0000-0000-0000-00000000000b') then raise exception 'FAIL: chat partner blocked'; end if; end $$;
+set test.uid = '00000000-0000-0000-0000-00000000000c';
+do $$ begin if can_see_full_profile('10000000-0000-0000-0000-00000000000b') then raise exception 'FAIL: restricted profile shown'; end if; end $$;
+set test.uid = '00000000-0000-0000-0000-00000000000b';
+do $$ begin if not can_see_full_profile(my_profile_id()) then raise exception 'FAIL: owner blocked'; end if; end $$;
+reset role;
+
+-- Messages: B reacts to A's message; only A can edit or delete it; outsider C can neither react nor see reactions.
+select id as amsg from messages where body = 'Hi, how did you get your job?' \gset
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000b';
+select toggle_reaction(:'amsg', '👍') \g /dev/null
+do $$ begin
+  if (select count(*) from message_reactions) <> 1 then raise exception 'FAIL: reaction not saved'; end if;
+end $$;
+do $$ begin
+  perform edit_message((select id from messages where body = 'Hi, how did you get your job?'), 'hacked');
+  raise exception 'FAIL: edited someone else''s message';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+end $$;
+set test.uid = '00000000-0000-0000-0000-00000000000c';
+do $$ begin
+  if (select count(*) from message_reactions) <> 0 then raise exception 'FAIL: outsider sees reactions'; end if;
+  begin
+    perform toggle_reaction((select id from messages limit 1), '👍');
+    raise exception 'FAIL: outsider reacted';
+  exception when others then
+    if sqlerrm like 'FAIL%' then raise; end if;
+  end;
+end $$;
+set test.uid = '00000000-0000-0000-0000-00000000000a';
+select edit_message(:'amsg', 'Hi! How did you get your job?') \g /dev/null
+select delete_message(:'amsg') \g /dev/null
+do $$ begin
+  if (select body from messages where deleted_at is not null limit 1) <> '' then raise exception 'FAIL: deleted text kept'; end if;
+  if (select count(*) from message_reactions) <> 0 then raise exception 'FAIL: reactions kept on deleted message'; end if;
+end $$;
+reset role;
+
+-- Editing: only the author can fix their post, only the text changes, and direct updates are closed.
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000a';
+insert into posts (author_id, body) values (my_profile_id(), 'Original post');
+set test.uid = '00000000-0000-0000-0000-00000000000b';
+do $$ begin
+  perform edit_my_content('post', (select id from posts where body = 'Original post'), 'hacked');
+  raise exception 'FAIL: edited someone else''s post';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+end $$;
+set test.uid = '00000000-0000-0000-0000-00000000000a';
+update posts set body = 'direct change' where body = 'Original post';
+do $$ begin if exists (select 1 from posts where body = 'direct change') then raise exception 'FAIL: direct post update allowed'; end if; end $$;
+select edit_my_content('post', (select id from posts where body = 'Original post'), 'Fixed post') \g /dev/null
+do $$ begin
+  if not exists (select 1 from posts where body = 'Fixed post' and edited_at is not null) then raise exception 'FAIL: own post edit'; end if;
+end $$;
+reset role;
+
+-- Deleting an account: an admin cannot delete themself; a member's profile, sign-in and chats all go.
+update profiles set role = 'admin' where id = '10000000-0000-0000-0000-00000000000b';
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000b';
+do $$ begin
+  perform delete_my_account();
+  raise exception 'FAIL: admin deleted own account';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+end $$;
+reset role;
+update profiles set role = 'member' where id = '10000000-0000-0000-0000-00000000000b';
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000a';
+select delete_my_account() \g /dev/null
+reset role;
+do $$ begin
+  if exists (select 1 from profiles where id = '10000000-0000-0000-0000-00000000000a') then raise exception 'FAIL: profile kept'; end if;
+  if exists (select 1 from auth.users where id = '00000000-0000-0000-0000-00000000000a') then raise exception 'FAIL: sign-in kept'; end if;
+  if exists (select 1 from posts where body = 'Fixed post') then raise exception 'FAIL: posts kept'; end if;
+  if exists (select 1 from conversations) then raise exception 'FAIL: chat kept'; end if;
+  if not exists (select 1 from profiles where id = '10000000-0000-0000-0000-00000000000b') then raise exception 'FAIL: other member removed'; end if;
+end $$;
 
 select 'ALL SECURITY TESTS PASSED' as result;

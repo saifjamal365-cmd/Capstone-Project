@@ -29,6 +29,8 @@ export async function proxy(request: NextRequest) {
   // Everything except the sign-in pages needs a signed-in member.
   const path = request.nextUrl.pathname;
   const isAuthPage = path === "/login" || path === "/signup";
+  if (path.startsWith("/auth/")) return response; // the email confirmation link
+  if (path === "/forgot-password") return response; // open whether signed in or not
   if (!user && !isAuthPage) return redirectKeepingCookies(request, response, "/login");
   if (user && isAuthPage) return redirectKeepingCookies(request, response, "/");
   return response;

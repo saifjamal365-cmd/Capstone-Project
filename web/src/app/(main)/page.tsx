@@ -3,22 +3,32 @@ import { Suspense } from "react";
 import { Icon } from "@/components/icons";
 import { Avatar, PersonRow, StageBadge } from "@/components/people";
 import { requireProfile } from "@/lib/auth";
-import { getFeed, getMentorSuggestions, getStageCounts, type FeedPost } from "@/lib/data";
-import { timeAgo } from "@/lib/format";
+import { PostCard } from "@/components/post-card";
+import { Tabs } from "@/components/ui";
+import { getFeed, getMenteeSuggestions, getMentorSuggestions, getStageCounts } from "@/lib/data";
 import type { MyProfile } from "@/lib/types";
-import { toggleLike } from "./actions";
 import { Composer } from "./composer";
 
-export default function HomePage() {
+export default function HomePage({ searchParams }: PageProps<"/">) {
   return (
     <Suspense fallback={<HomeSkeleton />}>
-      <Home />
+      <Home searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Home() {
+const FEED_TABS = [
+  { key: "all", label: "All posts" },
+  { key: "achievement", label: "Achievements" },
+  { key: "tip", label: "Application tips" },
+  { key: "story", label: "Job stories" },
+  { key: "teammate_request", label: "Teammates" },
+];
+
+async function Home({ searchParams }: { searchParams: PageProps<"/">["searchParams"] }) {
   const me = await requireProfile();
+  const sp = await searchParams;
+  const type = typeof sp.type === "string" && FEED_TABS.some((t) => t.key === sp.type) ? sp.type : "all";
   return (
     <div className="grid gap-6 md:grid-cols-[225px_1fr] lg:grid-cols-[225px_1fr_300px]">
       <aside className="space-y-4">
@@ -26,9 +36,15 @@ async function Home() {
       </aside>
 
       <section className="min-w-0 space-y-4">
-        <Composer avatar={<Avatar id={me.id} name={me.full_name} size={48} />} />
-        <Suspense fallback={<div className="card h-40 animate-pulse" />}>
-          <Feed />
+        <Composer stage={me.stage} avatar={<Avatar id={me.id} name={me.full_name} size={48} />} />
+        <div className="card">
+          <Tabs
+            active={type}
+            items={FEED_TABS.map((t) => ({ ...t, href: t.key === "all" ? "/" : `/?type=${t.key}` }))}
+          />
+        </div>
+        <Suspense key={type} fallback={<div className="card h-40 animate-pulse" />}>
+          <Feed me={me} type={type === "all" ? undefined : type} />
         </Suspense>
       </section>
 
@@ -73,81 +89,46 @@ function MyCard({ me }: { me: MyProfile }) {
           <dd className="font-semibold">{me.graduation_year ?? "—"}</dd>
         </div>
       </dl>
-      <Link href="/mentors" className="flex items-center gap-2 border-t border-line px-4 py-3 text-sm font-semibold hover:bg-surface-2">
-        <Icon name="compass" size={16} className="text-brand" /> Find a mentor
-      </Link>
+      <nav className="border-t border-line py-1 text-sm" aria-label="Shortcuts">
+        {(
+          [
+            ["/mentors", "Mentoring", "compass"],
+            ["/progress", "My progress", "trend"],
+            ["/events", "Events", "calendar"],
+            ["/resources", "Resources", "book"],
+            ["/referrals", "Referrals", "handshake"],
+          ] as const
+        ).map(([href, label, icon]) => (
+          <Link key={href} href={href} className="flex items-center gap-2 px-4 py-2 font-semibold hover:bg-surface-2">
+            <Icon name={icon} size={16} className="text-brand" /> {label}
+          </Link>
+        ))}
+      </nav>
     </div>
   );
 }
 
-async function Feed() {
-  const posts = await getFeed();
+async function Feed({ me, type }: { me: MyProfile; type?: string }) {
+  const posts = await getFeed({ meId: me.id, type });
   if (!posts.length) {
     return (
       <div className="card p-8 text-center">
         <Icon name="sparkle" size={32} className="mx-auto text-brand" />
-        <p className="mt-2 font-bold text-heading">No posts yet</p>
+        <p className="mt-2 font-bold text-heading">No posts here yet</p>
         <p className="text-sm text-muted">Be the first: share an achievement or a tip for other HTU students.</p>
       </div>
     );
   }
-  return posts.map((p) => <PostCard key={p.id} post={p} />);
-}
-
-const TYPE_LABEL: Record<string, string> = {
-  achievement: "Achievement",
-  tip: "Tip",
-  story: "Story",
-  teammate_request: "Looking for teammates",
-};
-
-function PostCard({ post }: { post: FeedPost }) {
-  const a = post.author;
-  const likes = post.post_likes[0]?.count ?? 0;
-  const comments = post.post_comments[0]?.count ?? 0;
-  return (
-    <article className="card">
-      <header className="flex gap-3 p-4 pb-2">
-        {a && (
-          <Link href={`/profile/${a.id}`}>
-            <Avatar id={a.id} name={a.full_name} size={48} />
-          </Link>
-        )}
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            {a && (
-              <Link href={`/profile/${a.id}`} className="font-bold text-heading hover:text-brand hover:underline">
-                {a.full_name}
-              </Link>
-            )}
-            {a && <StageBadge stage={a.stage} />}
-          </div>
-          <p className="truncate text-xs text-muted">{a?.headline ?? a?.major}</p>
-          <p className="text-xs text-muted">{timeAgo(post.created_at)}</p>
-        </div>
-        {TYPE_LABEL[post.type] && <span className="chip hidden h-fit border-brand/30 text-brand sm:inline-flex">{TYPE_LABEL[post.type]}</span>}
-      </header>
-      <p className="px-4 pb-3 whitespace-pre-line">{post.body}</p>
-      <footer className="flex items-center gap-1 border-t border-line px-2 py-1 text-sm">
-        <form action={toggleLike.bind(null, post.id)}>
-          <button type="submit" className="btn-ghost">
-            <Icon name="heart" size={18} /> Like{likes ? ` · ${likes}` : ""}
-          </button>
-        </form>
-        <span className="btn-ghost cursor-default">
-          <Icon name="comment" size={18} /> {comments} comments
-        </span>
-      </footer>
-    </article>
-  );
+  return posts.map((p) => <PostCard key={p.id} post={p} meId={me.id} isAdmin={me.role === "admin"} />);
 }
 
 async function MentorsForYou({ me }: { me: MyProfile }) {
-  const mentors = await getMentorSuggestions(me, 3);
+  const graduate = me.stage === "graduate";
+  const mentors = graduate ? await getMenteeSuggestions(me, 3) : await getMentorSuggestions(me, 3);
   return (
     <div className="card">
       <h2 className="flex items-center gap-2 px-4 pt-4 font-bold text-heading">
-        <Icon name="compass" size={18} className="text-brand" /> Mentors for you
+        <Icon name="compass" size={18} className="text-brand" /> {graduate ? "People you could mentor" : "Mentors for you"}
       </h2>
       {mentors.length ? (
         <div className="divide-y divide-line">

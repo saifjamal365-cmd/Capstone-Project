@@ -3,21 +3,26 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import { Avatar, StageBadge } from "@/components/people";
+import { ReportButton } from "@/components/report-button";
+import { SubmitButton } from "@/components/submit-button";
+import { FormError, FormSuccess } from "@/components/ui";
 import { requireProfile } from "@/lib/auth";
-import { getProfile } from "@/lib/data";
-import { currentRole, dateRange, monthYear } from "@/lib/format";
-import type { Experience, FullProfile, Milestone } from "@/lib/types";
+import { POST_TYPE_LABEL } from "@/lib/constants";
+import { getFeed, getProfile } from "@/lib/data";
+import { currentRole, dateRange, monthYear, timeAgo } from "@/lib/format";
+import type { Experience, FullProfile, Milestone, MyProfile } from "@/lib/types";
+import { startConversation } from "../../messages/actions";
 
-export default function ProfilePage({ params }: { params: Promise<{ id: string }> }) {
+export default function ProfilePage({ params, searchParams }: PageProps<"/profile/[id]">) {
   return (
     <Suspense fallback={<div className="card h-80 animate-pulse" />}>
-      <Profile params={params} />
+      <Profile params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Profile({ params }: { params: Promise<{ id: string }> }) {
-  const [{ id }, me] = await Promise.all([params, requireProfile()]);
+async function Profile({ params, searchParams }: PageProps<"/profile/[id]">) {
+  const [{ id }, sp, me] = await Promise.all([params, searchParams, requireProfile()]);
   const p = await getProfile(id);
   if (!p) notFound();
   const isMe = p.id === me.id;
@@ -29,7 +34,31 @@ async function Profile({ params }: { params: Promise<{ id: string }> }) {
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
       <div className="min-w-0 space-y-4">
-        <TopCard p={p} isMe={isMe} />
+        {sp.claimed && isMe && (
+          <FormSuccess text="This profile is now yours. The NEXTSTEP team will check the claim and verify it soon." />
+        )}
+        {sp.error === "message" && <FormError error="Could not open the chat. Try again." />}
+        <TopCard p={p} me={me} />
+        {p.limited && (
+          <div className="card flex gap-3 p-4 text-sm">
+            <Icon name="shield" size={22} className="shrink-0 text-muted" />
+            <div>
+              <p className="font-bold text-heading">This profile is restricted</p>
+              <p className="mt-1 text-muted">
+                {p.full_name.split(" ")[0]} shares only the basics with members they have not talked with yet. Send a message
+                to connect, and you will see the full profile.
+              </p>
+            </div>
+          </div>
+        )}
+        {isMe && p.restricted && (
+          <p className="flex items-center gap-2 text-sm text-muted">
+            <Icon name="shield" size={16} /> Your profile is restricted. Others see the full version only after you talk.{" "}
+            <Link href="/profile/edit#basics" className="font-semibold text-brand hover:underline">
+              Change
+            </Link>
+          </p>
+        )}
         {p.bio && (
           <Section title="About">
             <p className="whitespace-pre-line">{p.bio}</p>
@@ -89,9 +118,23 @@ async function Profile({ params }: { params: Promise<{ id: string }> }) {
             <Row label="Stage"><StageBadge stage={p.stage} /></Row>
             <Row label="Major">{p.major ?? "—"}</Row>
             <Row label="Class of">{p.graduation_year ?? "—"}</Row>
-            <Row label="Mentoring">{p.open_to_mentor ? "Open to mentor" : "—"}</Row>
+            <Row label="Mentoring">
+              {p.open_to_mentor ? "Open to mentor" : p.seeking_mentor ? "Looking for a mentor" : "—"}
+            </Row>
           </dl>
+          {p.mentor_topics.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line pt-3">
+              {p.mentor_topics.map((t) => (
+                <span key={t} className="chip">{t}</span>
+              ))}
+            </div>
+          )}
         </div>
+        {!p.limited && (
+          <Suspense fallback={null}>
+            <Activity profileId={p.id} me={me} />
+          </Suspense>
+        )}
         {!p.auth_user_id && (
           <div className="card border-l-4 border-l-brand p-4 text-sm">
             <p className="font-bold text-heading">Imported profile</p>
@@ -105,8 +148,36 @@ async function Profile({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-function TopCard({ p, isMe }: { p: FullProfile; isMe: boolean }) {
+async function Activity({ profileId, me }: { profileId: string; me: MyProfile }) {
+  const posts = await getFeed({ meId: me.id, authorId: profileId, limit: 3 });
+  if (!posts.length) return null;
+  return (
+    <div className="card p-4 text-sm">
+      <h2 className="font-bold text-heading">Recent posts</h2>
+      <ul className="mt-2 divide-y divide-line">
+        {posts.map((post) => (
+          <li key={post.id} className="py-2">
+            <Link href={`/#post-${post.id}`} className="line-clamp-3 hover:text-brand">
+              {post.body}
+            </Link>
+            <p className="mt-1 text-xs text-muted">
+              {POST_TYPE_LABEL[post.type]} · {timeAgo(post.created_at)}
+            </p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function TopCard({ p, me }: { p: FullProfile; me: MyProfile }) {
+  const isMe = p.id === me.id;
   const role = currentRole(p.experiences);
+  const canAskReferral = me.stage !== "graduate" && p.stage === "graduate";
+  const canOfferReferral = me.stage === "graduate" && p.stage !== "graduate";
+  // UC-24: students ask interns or graduates; interns ask graduates (or anyone open to mentoring)
+  const canAskGuidance =
+    me.stage === "student" ? p.stage !== "student" || p.open_to_mentor : me.stage === "intern" ? p.stage === "graduate" || p.open_to_mentor : false;
   return (
     <section className="card overflow-hidden">
       <div
@@ -125,6 +196,11 @@ function TopCard({ p, isMe }: { p: FullProfile; isMe: boolean }) {
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-bold text-heading">{p.full_name}</h1>
+          {p.verification === "verified" && (
+            <span className="inline-flex items-center gap-1 text-sm font-semibold text-accent" title="Verified HTU member">
+              <Icon name="shield" size={16} /> Verified
+            </span>
+          )}
           <StageBadge stage={p.stage} />
         </div>
         {p.headline && <p className="mt-1 text-lg">{p.headline}</p>}
@@ -142,18 +218,56 @@ function TopCard({ p, isMe }: { p: FullProfile; isMe: boolean }) {
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
           {isMe ? (
-            <span className="chip border-brand text-brand">This is you</span>
+            <>
+              <Link href="/profile/edit" className="btn-primary">
+                <Icon name="edit" size={16} /> Edit profile
+              </Link>
+              <Link href="/progress" className="btn-outline">
+                <Icon name="trend" size={16} /> My progress
+              </Link>
+            </>
           ) : (
-            <span className="btn-primary cursor-not-allowed opacity-60" title="Messaging is coming soon">
-              <Icon name="message" size={16} /> Message
-            </span>
+            <>
+              <form action={startConversation.bind(null, p.id, false)}>
+                <SubmitButton pending="Opening…">
+                  <Icon name="message" size={16} /> Message
+                </SubmitButton>
+              </form>
+              {canAskGuidance && (
+                <form action={startConversation.bind(null, p.id, true)}>
+                  <SubmitButton pending="Opening…" className="btn-outline">
+                    <Icon name="compass" size={16} /> Ask for guidance
+                  </SubmitButton>
+                </form>
+              )}
+              {canAskReferral && (
+                <Link href={`/referrals/new?to=${p.id}`} className="btn-outline">
+                  <Icon name="handshake" size={16} /> Ask for a referral
+                </Link>
+              )}
+              {canOfferReferral && (
+                <Link href={`/referrals/new?to=${p.id}`} className="btn-outline">
+                  <Icon name="handshake" size={16} /> Offer a referral
+                </Link>
+              )}
+            </>
           )}
           {p.linkedin_url && (
             <a href={p.linkedin_url} target="_blank" rel="noopener noreferrer" className="btn-outline">
               <Icon name="link" size={16} /> LinkedIn
             </a>
           )}
+          {!isMe && (
+            <span className="ml-auto self-center">
+              <ReportButton type="profile" id={p.id} label="Report profile" />
+            </span>
+          )}
         </div>
+        {!isMe && !p.auth_user_id && (
+          <p className="mt-2 text-xs text-muted">
+            {p.full_name.split(" ")[0]} has not joined NEXTSTEP yet. They will see your message when they join.
+          </p>
+        )}
         {p.career_goal && (
           <p className="mt-3 border-l-4 border-accent bg-accent-soft px-3 py-2 text-sm">
             <span className="font-bold">Goal: </span>

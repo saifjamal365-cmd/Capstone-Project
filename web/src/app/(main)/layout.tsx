@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { signOut } from "@/app/(auth)/actions";
-import { Icon, Logo } from "@/components/icons";
+import { Icon, Logo, type IconName } from "@/components/icons";
+import { LiveRefresh } from "@/components/live-refresh";
 import { NavLinks, NavList } from "@/components/nav-links";
 import { Avatar } from "@/components/people";
+import { ThemeSwitch } from "@/components/theme-switch";
 import { getMyProfile } from "@/lib/auth";
+import { getNavCounts } from "@/lib/data";
 
 export default function MainLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -25,7 +28,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
           </form>
           <div className="ml-auto flex items-stretch">
             <Suspense fallback={<NavList path="" />}>
-              <NavLinks />
+              <CountedNav />
             </Suspense>
             <Suspense fallback={<div className="w-16" />}>
               <MeMenu />
@@ -34,9 +37,34 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
         </nav>
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
+      <footer className="border-t border-line bg-surface py-4 text-center text-xs text-muted">
+        NEXTSTEP · Al Hussein Technical University community platform
+      </footer>
     </>
   );
 }
+
+async function CountedNav() {
+  const me = await getMyProfile();
+  const counts = me ? await getNavCounts(me.id) : undefined;
+  return (
+    <>
+      {me && <LiveRefresh table="notifications" filter={`profile_id=eq.${me.id}`} channel={`nav-${me.id}`} />}
+      <NavLinks counts={counts} />
+    </>
+  );
+}
+
+const MENU: { href: string; label: string; icon: IconName; mobileOnly?: boolean }[] = [
+  { href: "/profile/edit", label: "Edit profile", icon: "edit" },
+  { href: "/progress", label: "My progress", icon: "trend" },
+  { href: "/mentors", label: "Mentors", icon: "compass", mobileOnly: true },
+  { href: "/questions", label: "Q&A", icon: "help", mobileOnly: true },
+  { href: "/events", label: "Events", icon: "calendar" },
+  { href: "/resources", label: "Resources", icon: "book" },
+  { href: "/referrals", label: "Referrals", icon: "handshake" },
+  { href: "/settings", label: "Settings", icon: "settings" },
+];
 
 async function MeMenu() {
   const me = await getMyProfile();
@@ -53,9 +81,30 @@ async function MeMenu() {
             <span className="min-w-0">
               <span className="block truncate font-bold text-heading">{me.full_name}</span>
               <span className="block truncate text-xs text-muted">{me.headline ?? me.major ?? "View profile"}</span>
+              <span className="text-xs font-semibold text-brand">View profile</span>
             </span>
           </Link>
         )}
+        <ul className="mt-1 border-t border-line pt-1">
+          {MENU.map((m) => (
+            <li key={m.href} className={m.mobileOnly ? "md:hidden" : undefined}>
+              <Link href={m.href} className="flex items-center gap-2 p-2 text-sm text-ink hover:bg-surface-2 hover:text-heading">
+                <Icon name={m.icon} size={16} className="text-muted" /> {m.label}
+              </Link>
+            </li>
+          ))}
+          {me?.role === "admin" && (
+            <li>
+              <Link href="/admin" className="flex items-center gap-2 p-2 text-sm font-semibold text-brand hover:bg-surface-2">
+                <Icon name="shield" size={16} /> Admin dashboard
+              </Link>
+            </li>
+          )}
+        </ul>
+        <div className="mt-1 border-t border-line px-2 pt-2 pb-1">
+          <p className="mb-1 text-xs font-semibold text-muted">Theme</p>
+          <ThemeSwitch />
+        </div>
         <form action={signOut} className="mt-1 border-t border-line pt-1">
           <button type="submit" className="flex w-full items-center gap-2 p-2 text-left text-sm text-muted hover:bg-surface-2 hover:text-heading">
             <Icon name="logout" size={16} /> Sign out

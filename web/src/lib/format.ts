@@ -62,3 +62,8 @@ export function currentRole(exps: Pick<Experience, "title" | "type" | "end_date"
   const e = now[0];
   return e ? { title: e.title, company: e.companies?.name ?? null, type: e.type } : null;
 }
+
+/** True while a message can still be edited or deleted (1 hour, like LinkedIn). The database checks this too. */
+export function withinHour(iso: string) {
+  return Date.now() - new Date(iso).getTime() < 60 * 60 * 1000;
+}

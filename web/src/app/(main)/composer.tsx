@@ -1,17 +1,18 @@
 "use client";
 
 import { useActionState, useEffect, useRef } from "react";
+import { POST_TYPE_LABEL, POST_TYPES_BY_STAGE } from "@/lib/constants";
+import type { Stage } from "@/lib/types";
 import { createPost, type PostState } from "./actions";
 
-const TYPES = [
-  { value: "general", label: "Update" },
-  { value: "achievement", label: "Achievement" },
-  { value: "tip", label: "Tip" },
-  { value: "story", label: "Story" },
-  { value: "teammate_request", label: "Looking for teammates" },
-];
+const PLACEHOLDER: Record<Stage, string> = {
+  student: "Share an achievement, or ask for teammates for a project or competition…",
+  intern: "Share an application tip for students, or an update from your internship…",
+  graduate: "Share how you got your job, or an application tip for students and interns…",
+};
 
-export function Composer({ avatar }: { avatar: React.ReactNode }) {
+/** The post types offered depend on the person's stage (students, interns and graduates each have their own). */
+export function Composer({ avatar, stage }: { avatar: React.ReactNode; stage: Stage }) {
   const [state, action, pending] = useActionState<PostState, FormData>(createPost, undefined);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -25,25 +26,16 @@ export function Composer({ avatar }: { avatar: React.ReactNode }) {
         {avatar}
         <label className="flex-1">
           <span className="sr-only">Write a post</span>
-          <textarea
-            name="body"
-            rows={2}
-            maxLength={3000}
-            placeholder="Share an achievement, a tip, or ask for teammates…"
-            className="input min-h-12 resize-y text-base"
-          />
+          <textarea name="body" rows={2} maxLength={3000} placeholder={PLACEHOLDER[stage]} className="input min-h-12 resize-y text-base" />
         </label>
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pl-15">
         <fieldset className="flex flex-wrap gap-1.5">
           <legend className="sr-only">Post type</legend>
-          {TYPES.map((t, i) => (
-            <label
-              key={t.value}
-              className="chip cursor-pointer has-checked:border-brand has-checked:bg-brand-soft has-checked:text-brand"
-            >
-              <input type="radio" name="type" value={t.value} defaultChecked={i === 0} className="sr-only" />
-              {t.label}
+          {POST_TYPES_BY_STAGE[stage].map((t, i) => (
+            <label key={t} className="chip cursor-pointer has-checked:border-brand has-checked:bg-brand-soft has-checked:text-brand">
+              <input type="radio" name="type" value={t} defaultChecked={i === 0} className="sr-only" />
+              {POST_TYPE_LABEL[t]}
             </label>
           ))}
         </fieldset>

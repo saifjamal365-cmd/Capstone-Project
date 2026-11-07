@@ -1,4 +1,5 @@
 import { Logo } from "@/components/icons";
+import { ThemeSwitch } from "@/components/theme-switch";
 
 // Sign-in pages: form on the left, NEXTSTEP story on the right (HTU style).
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
@@ -7,7 +8,10 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <div className="flex flex-1 flex-col px-6 py-8 sm:px-12">
         <Logo />
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-10">{children}</div>
-        <p className="text-xs text-muted">Al Hussein Technical University · Capstone project</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-muted">Al Hussein Technical University · Capstone project</p>
+          <ThemeSwitch className="w-56" />
+        </div>
       </div>
 
       <aside className="relative hidden flex-1 overflow-hidden bg-brand text-white lg:flex lg:flex-col lg:justify-end">

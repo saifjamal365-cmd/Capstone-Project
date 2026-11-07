@@ -9,14 +9,22 @@ export type ProfileSummary = {
   graduation_year: number | null;
 };
 
+export type Verification = "unverified" | "pending" | "verified" | "flagged" | "rejected";
+
 export type MyProfile = ProfileSummary & {
   auth_user_id: string;
   role: "member" | "admin";
+  is_active: boolean;
+  verification: Verification;
+  bio: string | null;
+  university_email: string | null;
+  verified_alt_email: string | null;
   career_goal: string | null;
   target_roles: string[];
   open_to_mentor: boolean;
   seeking_mentor: boolean;
   mentor_topics: string[];
+  restricted: boolean;
 };
 
 export type Experience = {
@@ -49,11 +57,18 @@ export type FullProfile = ProfileSummary & {
   linkedin_url: string | null;
   auth_user_id: string | null;
   open_to_mentor: boolean;
+  seeking_mentor: boolean;
+  mentor_topics: string[];
   career_goal: string | null;
+  verification: Verification;
   experiences: Experience[];
   projects: Project[];
   milestones: Milestone[];
   profile_skills: { skills: { name: string } | null }[];
+  /** The owner restricted their profile (UC-05). */
+  restricted: boolean;
+  /** You are seeing only the basics of a restricted profile. */
+  limited?: boolean;
 };
 
 /** "Data Analyst at Zain" from the current job, if any. */
