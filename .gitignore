@@ -23,5 +23,5 @@ Thumbs.db
 .idea/
 
 # ── Supabase local ──
-supabase/.temp/
-supabase/.branches/
+backend/supabase/.temp/
+backend/supabase/.branches/

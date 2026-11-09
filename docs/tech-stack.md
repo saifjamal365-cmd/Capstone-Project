@@ -25,11 +25,13 @@ This file explains which tools we use to build NEXTSTEP and why. It can be copie
  Browser (student / intern / graduate / admin)
         │
         ▼
- Next.js website  ──────────────►  Supabase (Postgres + Auth + Realtime + Storage)
+ Next.js website            ──────────►  Supabase (Postgres + Auth + Realtime + Storage)
+ frontend/                               backend/supabase/
         │                                   ▲
         │  "give me mentor suggestions"     │ reads profiles, writes suggestions
         ▼                                   │
- Python FastAPI AI service  ────────────────┘
+ FastAPI AI service  ───────────────────────┘
+ backend/ai-service/
 
  Data pipeline (one-time import):
  LinkedIn alumni export ─► clean + de-duplicate + privacy filter ─► Supabase
@@ -44,7 +46,7 @@ This file explains which tools we use to build NEXTSTEP and why. It can be copie
 
 ## Changes from Capstone 1 design
 
-Capstone 1 said "the exact stack will be locked in during Capstone 2". This file locks it. The ERD was kept, with these additions (see `supabase/migrations`):
+Capstone 1 said "the exact stack will be locked in during Capstone 2". This file locks it. The ERD was kept, with these additions (see `backend/supabase/migrations`):
 
 - **Experiences** table: one profile can have many internships and jobs over time (the "journey"). Replaces the single `company_id` / `job_title` on Profile.
 - **Conversations**: messages are grouped into conversations so the inbox loads fast.
