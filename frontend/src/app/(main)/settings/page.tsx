@@ -39,7 +39,7 @@ async function Settings({ searchParams }: { searchParams: PageProps<"/settings">
     <>
       {sp.saved === "password" && <FormSuccess text="Your new password is saved. You are signed in." />}
 
-      <Section title="Sign-in" text="The email and password you use to sign in to NEXTSTEP.">
+      <Section title="Sign-in" text="The email and password you use to sign in to HTU NEXTSTEP.">
         <p className="text-sm">
           <span className="text-muted">Email: </span>
           <span className="font-semibold text-heading">{user?.email}</span>
@@ -61,7 +61,7 @@ async function Settings({ searchParams }: { searchParams: PageProps<"/settings">
         </Link>
       </Section>
 
-      <Section title="Delete account" text="Remove your account and everything you shared on NEXTSTEP.">
+      <Section title="Delete account" text="Remove your account and everything you shared on HTU NEXTSTEP.">
         {me.role === "admin" ? (
           <p className="text-sm text-muted">Admins cannot delete their own account. Ask another admin to remove it.</p>
         ) : (

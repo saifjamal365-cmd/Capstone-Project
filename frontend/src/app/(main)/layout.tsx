@@ -16,7 +16,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
         {/* thin HTU-red line on top */}
         <div className="h-1 bg-brand" />
         <nav className="mx-auto flex h-14 max-w-6xl items-stretch gap-3 px-4" aria-label="Main">
-          <Link href="/" className="flex items-center" aria-label="NEXTSTEP home">
+          <Link href="/" className="flex items-center" aria-label="HTU NEXTSTEP home">
             <Logo compact />
           </Link>
           <form action="/people" className="hidden flex-1 items-center sm:flex">
@@ -38,7 +38,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">{children}</main>
       <footer className="border-t border-line bg-surface py-4 text-center text-xs text-muted">
-        NEXTSTEP · Al Hussein Technical University community platform
+        HTU NEXTSTEP · One HTU journey: student → intern → graduate
       </footer>
     </>
   );

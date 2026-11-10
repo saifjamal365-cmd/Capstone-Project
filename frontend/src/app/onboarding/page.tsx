@@ -39,7 +39,7 @@ async function Steps({ searchParams }: { searchParams: PageProps<"/onboarding">[
   return (
     <>
       <section className="card border-t-4 border-t-brand p-6 sm:p-8">
-        <h1 className="text-2xl font-bold text-heading">Are you already on NEXTSTEP?</h1>
+        <h1 className="text-2xl font-bold text-heading">Are you already on HTU NEXTSTEP?</h1>
         <p className="mt-1 text-muted">
           We added many HTU graduates and students from their public LinkedIn profiles. Search your name: if you find
           yourself, claim the profile instead of starting from zero.
@@ -100,7 +100,7 @@ async function ClaimResults({ name }: { name: string }) {
         </li>
       ))}
       <li className="bg-surface-2 p-3 text-xs text-muted">
-        The NEXTSTEP team checks every claim before the profile shows as verified.
+        The HTU NEXTSTEP team checks every claim before the profile shows as verified.
       </li>
     </ul>
   );

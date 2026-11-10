@@ -36,7 +36,7 @@ async function Message() {
       <p className="mt-2 text-muted">
         {me.verification === "rejected"
           ? "We could not confirm that you are part of the HTU community."
-          : "The NEXTSTEP team paused your account."}{" "}
+          : "The HTU NEXTSTEP team paused your account."}{" "}
         If you think this is a mistake, contact the HTU Career Services office.
       </p>
     </>

@@ -161,7 +161,7 @@ async function Reports({ searchParams }: { searchParams: PageProps<"/admin/repor
                               rows={3}
                               maxLength={300}
                               className="input mt-1 font-normal text-ink"
-                              defaultValue="Please follow the NEXTSTEP community rules."
+                              defaultValue="Please follow the HTU NEXTSTEP community rules."
                             />
                           </label>
                           {r.target_type !== "profile" && (

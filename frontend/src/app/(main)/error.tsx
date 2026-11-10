@@ -17,7 +17,7 @@ export default function PageError({ error, reset }: { error: Error & { digest?: 
       </span>
       <h1 className="mt-3 text-lg font-bold text-heading">Something went wrong</h1>
       <p className="mt-1 text-sm text-muted">
-        This page could not load. Try again, and if it keeps happening, tell the NEXTSTEP team.
+        This page could not load. Try again, and if it keeps happening, tell the HTU NEXTSTEP team.
       </p>
       {error.digest && <p className="mt-2 text-xs text-muted">Error code: {error.digest}</p>}
       <div className="mt-5 flex flex-wrap justify-center gap-3">

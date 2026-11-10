@@ -11,7 +11,7 @@ const sourceSans = Source_Sans_3({
 });
 
 export const metadata: Metadata = {
-  title: { default: "NEXTSTEP", template: "%s · NEXTSTEP" },
+  title: { default: "HTU NEXTSTEP", template: "%s · HTU NEXTSTEP" },
   description: "One place for HTU students, interns and graduates: profiles, mentors, questions and opportunities.",
 };
 

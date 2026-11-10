@@ -23,7 +23,7 @@ async function LinkNotice({ searchParams }: { searchParams: PageProps<"/login">[
   if (sp.account === "deleted") {
     return (
       <p role="status" className="mb-4 border-l-4 border-accent bg-accent-soft px-3 py-2 text-sm text-heading">
-        Your account was deleted. Thank you for being part of NEXTSTEP.
+        Your account was deleted. Thank you for being part of HTU NEXTSTEP.
       </p>
     );
   }

@@ -43,7 +43,7 @@ export async function dismissReport(reportId: string) {
 /** UC-33: send a warning to the author and close the report. Can also remove the content in the same step. */
 export async function warnAuthor(reportId: string, type: string, targetId: string, authorId: string, form: FormData) {
   const me = await requireAdmin();
-  const msg = String(form.get("message") ?? "").trim().slice(0, 300) || "Please follow the NEXTSTEP community rules.";
+  const msg = String(form.get("message") ?? "").trim().slice(0, 300) || "Please follow the HTU NEXTSTEP community rules.";
   const supabase = await createClient();
   await supabase.rpc("admin_warn", { target: authorId, msg });
   if (form.get("remove") === "on" && TABLE[type]) await supabase.from(TABLE[type]).delete().eq("id", targetId);
@@ -61,7 +61,7 @@ export async function setActive(profileId: string, active: boolean) {
   if (profileId === me.id) return;
   const supabase = await createClient();
   await supabase.from("profiles").update({ is_active: active }).eq("id", profileId);
-  if (!active) await supabase.rpc("admin_warn", { target: profileId, msg: "Your account was suspended by the NEXTSTEP team." });
+  if (!active) await supabase.rpc("admin_warn", { target: profileId, msg: "Your account was suspended by the HTU NEXTSTEP team." });
   refresh();
 }
 

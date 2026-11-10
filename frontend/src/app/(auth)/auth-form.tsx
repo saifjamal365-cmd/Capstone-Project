@@ -104,14 +104,14 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         )}
 
         <button type="submit" disabled={pending} className="btn-primary w-full py-2.5 text-base">
-          {pending ? "Please wait…" : isLogin ? "Sign in" : "Join NEXTSTEP"}
+          {pending ? "Please wait…" : isLogin ? "Sign in" : "Join HTU NEXTSTEP"}
         </button>
       </form>
 
       {state?.unconfirmed && <ResendForm email={state.email} action={resend} pending={resending} state={resent} />}
 
       <p className="text-center text-sm text-muted">
-        {isLogin ? "New to NEXTSTEP? " : "Already a member? "}
+        {isLogin ? "New to HTU NEXTSTEP? " : "Already a member? "}
         <Link href={isLogin ? "/signup" : "/login"} className="font-bold text-brand hover:underline">
           {isLogin ? "Join now" : "Sign in"}
         </Link>

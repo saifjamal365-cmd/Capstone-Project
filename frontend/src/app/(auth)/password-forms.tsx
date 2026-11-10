@@ -25,7 +25,7 @@ export function ForgotPasswordForm() {
           <div className="text-sm">
             <p className="font-bold text-heading">Check your email</p>
             <p className="mt-1 text-muted">
-              If <span className="font-semibold text-heading">{state.email}</span> has a NEXTSTEP account, we sent it a link
+              If <span className="font-semibold text-heading">{state.email}</span> has a HTU NEXTSTEP account, we sent it a link
               to set a new password. The link works for 1 hour.
             </p>
           </div>

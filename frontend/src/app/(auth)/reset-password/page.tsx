@@ -8,7 +8,7 @@ export default function ResetPasswordPage() {
   return (
     <>
       <h1 className="text-3xl font-bold text-heading">Set a new password</h1>
-      <p className="mt-1 mb-6 text-muted">Choose a new password for your NEXTSTEP account.</p>
+      <p className="mt-1 mb-6 text-muted">Choose a new password for your HTU NEXTSTEP account.</p>
       <NewPasswordForm />
     </>
   );

@@ -152,7 +152,7 @@ async function Community() {
   const c = await getStageCounts();
   return (
     <div className="card p-4">
-      <h2 className="font-bold text-heading">HTU on NEXTSTEP</h2>
+      <h2 className="font-bold text-heading">The HTU community</h2>
       <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
         {(
           [

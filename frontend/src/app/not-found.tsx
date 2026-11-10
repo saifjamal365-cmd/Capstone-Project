@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Page not found" };
 export default function NotFound() {
   return (
     <main className="flex flex-1 flex-col items-center justify-center bg-surface-2 px-6 py-16 text-center">
-      <Link href="/" aria-label="NEXTSTEP home">
+      <Link href="/" aria-label="HTU NEXTSTEP home">
         <Logo />
       </Link>
       <p className="mt-10 text-7xl font-bold text-brand">404</p>

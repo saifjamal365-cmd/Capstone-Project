@@ -1,4 +1,4 @@
-// Who is signed in, and their NEXTSTEP profile. Server only.
+// Who is signed in, and their HTU NEXTSTEP profile. Server only.
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { MyProfile } from "@/lib/types";

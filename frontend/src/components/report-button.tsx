@@ -11,7 +11,7 @@ export type ReportTarget = "profile" | "post" | "comment" | "question" | "answer
 export function ReportButton({ type, id, label = "Report" }: { type: ReportTarget; id: string; label?: string }) {
   return (
     <details className="relative inline-block">
-      <summary className="btn-ghost cursor-pointer list-none px-2 text-xs" title="Report this to the NEXTSTEP team">
+      <summary className="btn-ghost cursor-pointer list-none px-2 text-xs" title="Report this to the HTU NEXTSTEP team">
         <Icon name="flag" size={14} /> {label}
       </summary>
       <div className="card absolute right-0 z-20 mt-1 w-72 p-4 text-left shadow-lg">
@@ -28,7 +28,7 @@ export function ReportForm({ type, id, onCancel }: { type: ReportTarget; id: str
   if (state?.done) {
     return (
       <p className="text-sm">
-        <span className="font-bold text-heading">Thanks for telling us.</span> The NEXTSTEP team will review it.
+        <span className="font-bold text-heading">Thanks for telling us.</span> The HTU NEXTSTEP team will review it.
       </p>
     );
   }

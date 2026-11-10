@@ -24,7 +24,7 @@ export function AskForm() {
         <input type="checkbox" name="anonymous" className="mt-1 size-4 accent-brand" />
         <span>
           <span className="font-semibold">Ask anonymously</span>
-          <span className="block text-xs text-muted">Other members will not see your name. The NEXTSTEP team can still act on misuse.</span>
+          <span className="block text-xs text-muted">Other members will not see your name. The HTU NEXTSTEP team can still act on misuse.</span>
         </span>
       </label>
       {state?.error && <p className="text-sm text-danger">{state.error}</p>}

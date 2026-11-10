@@ -35,7 +35,7 @@ async function Profile({ params, searchParams }: PageProps<"/profile/[id]">) {
     <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
       <div className="min-w-0 space-y-4">
         {sp.claimed && isMe && (
-          <FormSuccess text="This profile is now yours. The NEXTSTEP team will check the claim and verify it soon." />
+          <FormSuccess text="This profile is now yours. The HTU NEXTSTEP team will check the claim and verify it soon." />
         )}
         {sp.error === "message" && <FormError error="Could not open the chat. Try again." />}
         <TopCard p={p} me={me} />
@@ -265,7 +265,7 @@ function TopCard({ p, me }: { p: FullProfile; me: MyProfile }) {
         </div>
         {!isMe && !p.auth_user_id && (
           <p className="mt-2 text-xs text-muted">
-            {p.full_name.split(" ")[0]} has not joined NEXTSTEP yet. They will see your message when they join.
+            {p.full_name.split(" ")[0]} has not joined HTU NEXTSTEP yet. They will see your message when they join.
           </p>
         )}
         {p.career_goal && (

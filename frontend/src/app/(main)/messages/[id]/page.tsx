@@ -183,7 +183,7 @@ async function Chat({ params, searchParams }: PageProps<"/messages/[id]">) {
           <div className="m-auto max-w-sm text-center text-sm text-muted">
             <Avatar id={other.id} name={other.full_name} size={64} />
             <p className="mt-2 font-bold text-heading">Start your conversation with {other.full_name}</p>
-            {!other.auth_user_id && <p>They have not joined NEXTSTEP yet. They will see your message when they join.</p>}
+            {!other.auth_user_id && <p>They have not joined HTU NEXTSTEP yet. They will see your message when they join.</p>}
           </div>
         )}
       </div>
@@ -207,5 +207,5 @@ function guidanceDraft(me: MyProfile, otherName: string) {
   const who = [me.stage === "intern" ? "an intern" : "a student", me.major && `in ${me.major}`].filter(Boolean).join(" ");
   const aim = (me.career_goal ?? "").trim().replace(/^(to|i want to)\s+/i, "").replace(/\.$/, "");
   const goal = aim ? ` My goal is to ${aim[0]!.toLowerCase()}${aim.slice(1)}.` : "";
-  return `Hi ${first}, I'm ${who} at HTU.${goal} I saw your journey on NEXTSTEP and would really value your guidance. Could I ask you a few questions about how you got there?`;
+  return `Hi ${first}, I'm ${who} at HTU.${goal} I saw your journey on HTU NEXTSTEP and would really value your guidance. Could I ask you a few questions about how you got there?`;
 }

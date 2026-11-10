@@ -54,7 +54,7 @@ async function Editor({ searchParams }: { searchParams: PageProps<"/profile/edit
         <FormError error={error} />
         {!error && sp.saved && (
           <FormSuccess
-            text={sp.saved === "intern" ? "Saved. You are now an Intern on NEXTSTEP. You can change this under Stage above." : "Saved."}
+            text={sp.saved === "intern" ? "Saved. You are now an Intern on HTU NEXTSTEP. You can change this under Stage above." : "Saved."}
           />
         )}
       </div>
@@ -363,7 +363,7 @@ function ExperienceForm({
 function Verification({ me }: { me: MyProfile }) {
   const STATUS: Record<MyProfile["verification"], [string, string]> = {
     verified: ["Verified", "Your HTU membership is confirmed."],
-    pending: ["Waiting for review", "The NEXTSTEP team will check your account soon."],
+    pending: ["Waiting for review", "The HTU NEXTSTEP team will check your account soon."],
     flagged: ["Claim under review", "You claimed an imported profile. The team will confirm it is you."],
     unverified: ["Not verified", "Sign up with your @htu.edu.jo email, or give another email below."],
     rejected: ["Not approved", "Contact HTU Career Services to appeal."],

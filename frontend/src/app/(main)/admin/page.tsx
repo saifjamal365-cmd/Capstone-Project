@@ -30,7 +30,7 @@ type Stats = {
 export default function AdminPage() {
   return (
     <>
-      <PageHeader icon="chart" title="Platform overview" subtitle="How NEXTSTEP is used across the HTU community." />
+      <PageHeader icon="chart" title="Platform overview" subtitle="How HTU NEXTSTEP is used across the university." />
       <Suspense fallback={<div className="card h-96 animate-pulse" />}>
         <Overview />
       </Suspense>

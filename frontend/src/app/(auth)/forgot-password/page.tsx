@@ -8,7 +8,7 @@ export default function ForgotPasswordPage({ searchParams }: PageProps<"/forgot-
   return (
     <>
       <h1 className="text-3xl font-bold text-heading">Forgot your password?</h1>
-      <p className="mt-1 mb-6 text-muted">Enter the email you use on NEXTSTEP and we will send you a link to set a new one.</p>
+      <p className="mt-1 mb-6 text-muted">Enter the email you use on HTU NEXTSTEP and we will send you a link to set a new one.</p>
       <Suspense fallback={null}>
         <LinkNotice searchParams={searchParams} />
       </Suspense>

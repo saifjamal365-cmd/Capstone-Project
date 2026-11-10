@@ -1,5 +1,6 @@
 // Small line icons (24px grid, stroke = currentColor).
 import type { SVGProps } from "react";
+import Image from "next/image";
 
 const PATHS = {
   home: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
@@ -69,15 +70,15 @@ export function Icon({ name, size = 20, ...rest }: { name: IconName; size?: numb
   );
 }
 
-/** compact: hide the word on small screens (top bar). */
+/**
+ * HTU NEXTSTEP logo: the HTU mark (used with the supervisor's permission), a thin line, then the word NEXTSTEP.
+ * compact: hide the word on small screens (top bar).
+ */
 export function Logo({ className = "", compact = false }: { className?: string; compact?: boolean }) {
   return (
-    <span className={`inline-flex items-center gap-2 font-bold tracking-tight ${className}`}>
-      <span className="grid size-8 place-items-center rounded-[3px] bg-brand text-white">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M4 18h5v-5h5V8h5V4" />
-        </svg>
-      </span>
+    <span className={`inline-flex items-center gap-2.5 font-bold tracking-tight ${className}`}>
+      <Image src="/htu-mark.png" alt="HTU" width={250} height={98} priority className="h-7 w-auto" />
+      <span aria-hidden="true" className={`h-6 w-px bg-line ${compact ? "hidden sm:block" : ""}`} />
       <span className={`text-xl text-heading ${compact ? "hidden sm:inline" : ""}`}>
         NEXT<span className="text-brand">STEP</span>
       </span>
