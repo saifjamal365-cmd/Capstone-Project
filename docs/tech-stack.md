@@ -7,15 +7,15 @@ This file explains which tools we use to build NEXTSTEP and why. It can be copie
 | Part | Tool | Why we chose it |
 |---|---|---|
 | Front end (website) | **Next.js 16 (React) + TypeScript** | The most used React framework. Pages, routing and server code in one place. TypeScript catches mistakes before running. |
-| Styling | **Tailwind CSS 4 + shadcn/ui** | Fast to build a clean, LinkedIn-like look. shadcn/ui gives ready, accessible parts (buttons, dialogs, cards). |
+| Styling | **Tailwind CSS 4** + our own small components | Fast to build a clean, LinkedIn-like look in the HTU theme. We wrote our own buttons, cards and tabs (`frontend/src/components/`) instead of adding a component library. |
 | Database | **PostgreSQL (through Supabase)** | A relational database fits our ERD (users, skills, companies, messages are all linked). |
 | Login + email check | **Supabase Auth** | Sign up, log in, email verification links and password reset come ready. Covers UC-01, UC-02, UC-04. |
 | Real-time chat + notifications | **Supabase Realtime** | New messages and notifications appear without refreshing the page. Covers UC-08, UC-09, UC-13. |
-| File uploads | **Supabase Storage** | Profile photos and resource-library files. Covers UC-21. |
+| File uploads | **Supabase Storage** | Resource-library files. Covers UC-21. (We do not store profile photos: photos count as private data.) |
 | Security | **Row Level Security (RLS) in Postgres** | The database itself checks who can read or change each row (for example, only the two people in a chat can read it). |
 | AI service | **Python 3.12 + FastAPI** | Our team studies AI & DS, so Python is our strongest language. Used for the Smart Mentor Suggestion Engine and the data pipeline. |
 | Mentor matching | **sentence-transformers + pgvector** | Turns each profile (skills, major, experience) into numbers ("embeddings") and finds the closest people. Simple, explainable, fast. |
-| Data pipeline | **Python scripts (pandas)** | Cleans LinkedIn alumni data, removes duplicates and private fields. |
+| Data pipeline | **Python scripts** (plain Python + psycopg) | Cleans LinkedIn alumni data, removes duplicates and private fields, then loads it into the database. |
 | Hosting | **Vercel** (website), **Supabase Cloud** (database), **Render** (AI service) | All have free plans and deploy straight from GitHub. |
 | Code + teamwork | **Git + GitHub** | Source code link for the report, history of who did what, pull requests for review. |
 
@@ -46,7 +46,7 @@ This file explains which tools we use to build NEXTSTEP and why. It can be copie
 
 ## Changes from Capstone 1 design
 
-Capstone 1 said "the exact stack will be locked in during Capstone 2". This file locks it. The ERD was kept, with these additions (see `backend/supabase/migrations`):
+Capstone 1 marked the tools as "[Assumed]" (HTML/CSS/JavaScript with Node.js/Express or Python/Flask, and Python for the mentor engine) and planned "choose the tech stack" as the first build task. This file records that choice. The ERD was kept, with these additions (see `backend/supabase/migrations`):
 
 - **Experiences** table: one profile can have many internships and jobs over time (the "journey"). Replaces the single `company_id` / `job_title` on Profile.
 - **Conversations**: messages are grouped into conversations so the inbox loads fast.

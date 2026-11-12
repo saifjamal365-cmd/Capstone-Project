@@ -26,7 +26,10 @@ Turns real HTU people into NEXTSTEP profiles. The `raw/` and `processed/` folder
 1. `scripts/import_linkedin.py`: reads every export in `raw/linkedin/`, removes duplicate people (same LinkedIn URL),
    cleans majors, dates and skills (`scripts/normalize.py`), decides the stage, and runs the privacy filter.
    Output: `processed/linkedin_profiles.json`.
-2. `scripts/load_db.py`: loads the records into the database as unclaimed profiles (`auth_user_id = null`):
+2. `scripts/load_db.py`: first runs `scripts/clean_records.py` (removes places and dates stuck to titles, fixes a
+   swapped job title and company, drops junk certificates and projects, and gives each skill one spelling, so
+   "Cyber-security" and "Cybersecurity" count as one skill; `tests/test_clean_records.py` proves it).
+   Then it loads the records into the database as unclaimed profiles (`auth_user_id = null`):
    profiles, companies, skills, experiences, projects and timeline milestones.
    Running it again replaces imported profiles; profiles that people already claimed are never touched.
 
@@ -41,7 +44,8 @@ Turns real HTU people into NEXTSTEP profiles. The `raw/` and `processed/` folder
 ## Run (local)
 
 ```bash
-npx supabase@3.0.0 start                 # local database (needs Docker)
+(cd backend && npx supabase start)       # local database (needs Docker)
+python -m venv data/.venv && data/.venv/Scripts/pip install -r data/requirements.txt   # first time only
 data/.venv/Scripts/python -I -X utf8 data/scripts/import_linkedin.py
 data/.venv/Scripts/python -I -X utf8 data/scripts/load_db.py
 data/.venv/Scripts/python -I -X utf8 -m pytest -q data/tests

@@ -5,6 +5,7 @@ Default input: data/processed/all_profiles.json, or linkedin_profiles.json if th
 Default database: local Supabase (postgresql://postgres:postgres@127.0.0.1:54322/postgres).
 
 Imported profiles have no login (auth_user_id is null) until the person claims them.
+Every record goes through clean_records.clean_all() first (tidy titles, drop junk, one name per skill).
 Running again replaces all imported, unclaimed profiles; claimed profiles are never touched.
 """
 from __future__ import annotations
@@ -19,6 +20,7 @@ from pathlib import Path
 import psycopg
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from clean_records import clean_all  # noqa: E402
 from normalize import parse_date  # noqa: E402
 from privacy_filter import find_private  # noqa: E402
 
@@ -66,6 +68,7 @@ def milestones_for(p: dict, companies: dict) -> list[tuple]:
 
 
 def load(records: list[dict], dsn: str) -> None:
+    records = clean_all(records)
     leaks = [(p["full_name"], h) for p in records for h in find_private(p)]
     if leaks:
         raise SystemExit(f"privacy check failed, nothing loaded: {leaks[:5]}")

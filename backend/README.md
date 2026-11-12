@@ -23,9 +23,17 @@ supabase/
 │   ├── 20261109000002_more_notifications.sql     more notification types
 │   ├── 20261110000001_message_actions.sql        edit / delete / react to messages
 │   └── 20261111000001_edit_content_and_account.sql  edit own posts, delete own account
-└── tests/
-    ├── stub_supabase.sql   a fake Supabase sign-in layer, so tests run on plain PostgreSQL
-    └── rls_test.sql        security tests: who can read or change what
+├── tests/
+│   ├── stub_supabase.sql   a fake Supabase sign-in layer, so tests run on plain PostgreSQL
+│   └── rls_test.sql        security tests: who can read or change what
+└── demo/
+    └── reset_demo.sql      puts the four "Demo …" accounts back to a clean state before a demo
+```
+
+Before a demo or the defense (local only, real members are not touched):
+
+```bash
+docker exec -i supabase_db_nextstep psql -U postgres -v ON_ERROR_STOP=1 < backend/supabase/demo/reset_demo.sql
 ```
 
 **Security lives here.** Every table has Row Level Security: the database itself checks each read and write
