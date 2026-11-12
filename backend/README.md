@@ -22,7 +22,9 @@ supabase/
 │   ├── 20261109000001_restricted_profile.sql     "restrict my profile" privacy option
 │   ├── 20261109000002_more_notifications.sql     more notification types
 │   ├── 20261110000001_message_actions.sql        edit / delete / react to messages
-│   └── 20261111000001_edit_content_and_account.sql  edit own posts, delete own account
+│   ├── 20261111000001_edit_content_and_account.sql  edit own posts, delete own account
+│   ├── 20261112000001_htu_nextstep_name.sql      the HTU NEXTSTEP name in system messages
+│   └── 20261113000001_post_attachments.sql       pictures, videos and files on posts (private storage)
 ├── tests/
 │   ├── stub_supabase.sql   a fake Supabase sign-in layer, so tests run on plain PostgreSQL
 │   └── rls_test.sql        security tests: who can read or change what

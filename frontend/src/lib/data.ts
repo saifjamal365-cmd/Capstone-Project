@@ -1,4 +1,5 @@
 // Database reads used by the pages. Server only. Row-level security decides what each user may see.
+import { POST_MEDIA_BUCKET } from "@/lib/attachments";
 import { createClient } from "@/lib/supabase/server";
 import { currentRole } from "@/lib/format";
 import type { CurrentRole, Experience, FullProfile, MyProfile, ProfileSummary, Stage } from "@/lib/types";
@@ -219,6 +220,17 @@ export type FeedComment = {
   author: Pick<ProfileSummary, "id" | "full_name" | "stage"> | null;
 };
 
+export type FeedAttachment = {
+  id: string;
+  path: string;
+  kind: "image" | "video" | "file";
+  mime: string;
+  name: string;
+  size: number;
+  position: number;
+  url: string | null; // a short-lived signed link; the files are private to signed-in members
+};
+
 export type FeedPost = {
   id: string;
   body: string;
@@ -228,6 +240,7 @@ export type FeedPost = {
   author: ProfileSummary | null;
   post_likes: { count: number }[];
   comments: FeedComment[];
+  attachments: FeedAttachment[];
   liked: boolean;
 };
 
@@ -239,16 +252,26 @@ export async function getFeed(opts: { meId: string; type?: string; authorId?: st
     .from("posts")
     .select(
       `id, body, type, created_at, edited_at, author:profiles!posts_author_id_fkey(${SUMMARY}), post_likes(count),
-       comments:post_comments(id, body, created_at, edited_at, author:profiles(id, full_name, stage))`,
+       comments:post_comments(id, body, created_at, edited_at, author:profiles(id, full_name, stage)),
+       attachments:post_attachments(id, path, kind, mime, name, size, position)`,
     )
     .order("created_at", { ascending: false })
     .order("created_at", { referencedTable: "post_comments", ascending: true })
+    .order("position", { referencedTable: "post_attachments", ascending: true })
     .limit(opts.limit ?? 30);
   if (opts.type && (POST_TYPES as readonly string[]).includes(opts.type)) query = query.eq("type", opts.type);
   if (opts.authorId) query = query.eq("author_id", opts.authorId);
   const { data, error } = await query;
   if (error) throw new Error(error.message);
   const posts = (data ?? []) as unknown as Omit<FeedPost, "liked">[];
+  // One request signs the links for every picture, video and file on this page (valid for one hour).
+  const paths = posts.flatMap((p) => p.attachments.map((a) => a.path));
+  const urls = new Map<string, string>();
+  if (paths.length) {
+    const { data: signed } = await supabase.storage.from(POST_MEDIA_BUCKET).createSignedUrls(paths, 3600);
+    for (const s of signed ?? []) if (s.path && s.signedUrl) urls.set(s.path, s.signedUrl);
+  }
+  for (const p of posts) p.attachments = p.attachments.map((a) => ({ ...a, url: urls.get(a.path) ?? null }));
   const { data: mine } = posts.length
     ? await supabase.from("post_likes").select("post_id").eq("profile_id", opts.meId).in("post_id", posts.map((p) => p.id))
     : { data: [] };

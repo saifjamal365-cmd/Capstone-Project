@@ -1,7 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { getUser } from "@/lib/auth";
+import { getMyProfile, getUser } from "@/lib/auth";
+import { removeAllMyPostFiles } from "@/lib/post-files";
 import { createClient } from "@/lib/supabase/server";
 
 export type SettingsState = { error?: string; done?: boolean } | undefined;
@@ -28,7 +29,11 @@ export async function changePassword(_prev: SettingsState, form: FormData): Prom
 /** Delete my account: removes the profile, everything posted, the chats and the sign-in. Cannot be undone. */
 export async function deleteAccount(_prev: SettingsState, form: FormData): Promise<SettingsState> {
   if (String(form.get("confirm") ?? "").trim() !== "DELETE") return { error: "Type DELETE in capital letters to confirm." };
+  const me = await getMyProfile();
+  if (me?.role === "admin") return { error: "Admins cannot delete their own account. Ask another admin." };
   const supabase = await createClient();
+  // Stored post pictures, videos and files first: once the account is gone, nobody may delete them.
+  if (me) await removeAllMyPostFiles(supabase, me.id);
   const { error } = await supabase.rpc("delete_my_account");
   if (error) return { error: error.message.includes("Admins") ? error.message : "Could not delete the account. Try again." };
   await supabase.auth.signOut().catch(() => undefined); // the sign-in no longer exists; clear the cookie anyway

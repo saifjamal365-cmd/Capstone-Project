@@ -48,7 +48,7 @@ async function loadTarget(type: Report["target_type"], id: string): Promise<Targ
     case "post": {
       const { data } = await supabase.from("posts").select("body, author:profiles!posts_author_id_fkey(id, full_name)").eq("id", id).maybeSingle();
       const a = data?.author as unknown as { id: string; full_name: string } | null;
-      return data ? { text: data.body, authorId: a?.id ?? null, authorName: a?.full_name ?? null, href: `/#post-${id}` } : null;
+      return data ? { text: data.body || "(Only pictures, videos or files. Open the post to see them.)", authorId: a?.id ?? null, authorName: a?.full_name ?? null, href: `/#post-${id}` } : null;
     }
     case "comment": {
       const { data } = await supabase.from("post_comments").select(`body, post_id, ${author}`).eq("id", id).maybeSingle();

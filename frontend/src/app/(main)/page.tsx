@@ -36,7 +36,7 @@ async function Home({ searchParams }: { searchParams: PageProps<"/">["searchPara
       </aside>
 
       <section className="min-w-0 space-y-4">
-        <Composer stage={me.stage} avatar={<Avatar id={me.id} name={me.full_name} size={48} />} />
+        <Composer meId={me.id} stage={me.stage} avatar={<Avatar id={me.id} name={me.full_name} size={48} />} />
         <div className="card">
           <Tabs
             active={type}

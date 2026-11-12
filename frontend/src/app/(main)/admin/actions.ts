@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
+import { deletePostsWithFiles } from "@/lib/post-files";
 import { createClient } from "@/lib/supabase/server";
 
 /** UC-32: approve or reject an account in the verification queue. */
@@ -26,6 +27,8 @@ export async function removeReported(reportId: string, type: string, targetId: s
   const supabase = await createClient();
   if (type === "profile") {
     if (targetId !== me.id) await supabase.from("profiles").update({ is_active: false }).eq("id", targetId);
+  } else if (type === "post") {
+    await deletePostsWithFiles(supabase, [targetId]);
   } else if (TABLE[type]) {
     await supabase.from(TABLE[type]).delete().eq("id", targetId);
   }
@@ -46,7 +49,8 @@ export async function warnAuthor(reportId: string, type: string, targetId: strin
   const msg = String(form.get("message") ?? "").trim().slice(0, 300) || "Please follow the HTU NEXTSTEP community rules.";
   const supabase = await createClient();
   await supabase.rpc("admin_warn", { target: authorId, msg });
-  if (form.get("remove") === "on" && TABLE[type]) await supabase.from(TABLE[type]).delete().eq("id", targetId);
+  if (form.get("remove") === "on" && type === "post") await deletePostsWithFiles(supabase, [targetId]);
+  else if (form.get("remove") === "on" && TABLE[type]) await supabase.from(TABLE[type]).delete().eq("id", targetId);
   await supabase.from("reports").update({ status: "actioned", reviewed_by: me.id }).eq("id", reportId);
   if (form.get("remove") === "on") {
     // Other open reports about the same content are settled too.

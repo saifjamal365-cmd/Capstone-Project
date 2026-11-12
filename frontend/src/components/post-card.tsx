@@ -2,6 +2,7 @@ import Link from "next/link";
 import { addComment, deleteComment, deletePost, toggleLike } from "@/app/(main)/actions";
 import { Icon } from "@/components/icons";
 import { Avatar, StageBadge } from "@/components/people";
+import { PostMedia } from "@/components/post-media";
 import { EditableText, EditedMark } from "@/components/editable-text";
 import { ReportButton } from "@/components/report-button";
 import { POST_TYPE_LABEL } from "@/lib/constants";
@@ -43,9 +44,12 @@ export function PostCard({ post, meId, isAdmin }: { post: FeedPost; meId: string
           </span>
         )}
       </header>
-      <div className="px-4 pb-3">
-        <EditableText kind="post" id={post.id} body={post.body} canEdit={mine} />
-      </div>
+      {(post.body || mine) && (
+        <div className="px-4 pb-3">
+          <EditableText kind="post" id={post.id} body={post.body} canEdit={mine} />
+        </div>
+      )}
+      <PostMedia items={post.attachments} />
 
       <footer className="flex flex-wrap items-center gap-1 border-t border-line px-2 py-1 text-sm">
         <form action={toggleLike.bind(null, post.id)}>

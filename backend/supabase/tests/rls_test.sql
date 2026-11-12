@@ -159,6 +159,51 @@ do $$ begin
 end $$;
 reset role;
 
+-- Post attachments: only on your own post, only files from your own folder, size and type rules, at most 4.
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000a';
+insert into post_attachments (post_id, path, kind, mime, name, size, position)
+  select id, '10000000-0000-0000-0000-00000000000a/p' || n || '.png', 'image', 'image/png', 'photo.png', 1000, n
+  from posts, generate_series(1, 4) n where body = 'Fixed post';
+do $$ begin
+  insert into post_attachments (post_id, path, kind, mime, name, size)
+    select id, '10000000-0000-0000-0000-00000000000a/p5.png', 'image', 'image/png', 'p5.png', 10 from posts where body = 'Fixed post';
+  raise exception 'FAIL: fifth attachment';
+exception when others then if sqlerrm like 'FAIL%' then raise; end if; end $$;
+delete from post_attachments where path like '%/p4.png';
+do $$ begin
+  insert into post_attachments (post_id, path, kind, mime, name, size)
+    select id, '10000000-0000-0000-0000-00000000000b/stolen.png', 'image', 'image/png', 's.png', 10 from posts where body = 'Fixed post';
+  raise exception 'FAIL: attached a file from another member''s folder';
+exception when insufficient_privilege then null; end $$;
+do $$ begin
+  insert into post_attachments (post_id, path, kind, mime, name, size)
+    select id, '10000000-0000-0000-0000-00000000000a/big.png', 'image', 'image/png', 'big.png', 20000000 from posts where body = 'Fixed post';
+  raise exception 'FAIL: picture over 10 MB';
+exception when check_violation then null; end $$;
+do $$ begin
+  insert into post_attachments (post_id, path, kind, mime, name, size)
+    select id, '10000000-0000-0000-0000-00000000000a/fake.png', 'image', 'video/mp4', 'fake.png', 10 from posts where body = 'Fixed post';
+  raise exception 'FAIL: video saved as a picture';
+exception when check_violation then null; end $$;
+-- a post can be only pictures (empty text), but not longer than 3000 characters
+insert into posts (author_id, body) values ('10000000-0000-0000-0000-00000000000a', '');
+do $$ begin
+  insert into posts (author_id, body) values ('10000000-0000-0000-0000-00000000000a', repeat('x', 3001));
+  raise exception 'FAIL: post over 3000 characters';
+exception when check_violation then null; end $$;
+set test.uid = '00000000-0000-0000-0000-00000000000b';
+do $$ begin
+  insert into post_attachments (post_id, path, kind, mime, name, size)
+    select id, '10000000-0000-0000-0000-00000000000b/mine.png', 'image', 'image/png', 'm.png', 10 from posts where body = 'Fixed post';
+  raise exception 'FAIL: attached a file to someone else''s post';
+exception when insufficient_privilege then null; end $$;
+delete from post_attachments;
+reset role;
+do $$ begin
+  if (select count(*) from post_attachments) <> 3 then raise exception 'FAIL: attachments wrong (other member deleted, or limit broken)'; end if;
+end $$;
+
 -- Deleting an account: an admin cannot delete themself; a member's profile, sign-in and chats all go.
 update profiles set role = 'admin' where id = '10000000-0000-0000-0000-00000000000b';
 set role authenticated;
@@ -179,6 +224,7 @@ do $$ begin
   if exists (select 1 from profiles where id = '10000000-0000-0000-0000-00000000000a') then raise exception 'FAIL: profile kept'; end if;
   if exists (select 1 from auth.users where id = '00000000-0000-0000-0000-00000000000a') then raise exception 'FAIL: sign-in kept'; end if;
   if exists (select 1 from posts where body = 'Fixed post') then raise exception 'FAIL: posts kept'; end if;
+  if exists (select 1 from post_attachments) then raise exception 'FAIL: attachments kept'; end if;
   if exists (select 1 from conversations) then raise exception 'FAIL: chat kept'; end if;
   if not exists (select 1 from profiles where id = '10000000-0000-0000-0000-00000000000b') then raise exception 'FAIL: other member removed'; end if;
 end $$;
