@@ -1,0 +1,58 @@
+"""Reads profiles from the database and saves suggestions back (the service uses a direct database connection)."""
+from __future__ import annotations
+
+import json
+
+import psycopg
+
+from .matching import Experience, Match, Person
+
+# Every active profile with its skills, jobs and projects, in one query.
+PEOPLE_SQL = """
+select p.id::text, p.full_name, p.stage::text, p.major, p.headline, p.graduation_year,
+       p.open_to_mentor, p.seeking_mentor, p.mentor_topics, p.career_goal, p.target_roles,
+       p.restricted, p.auth_user_id is not null as joined,
+       coalesce((select array_agg(s.name order by s.name) from profile_skills ps
+                   join skills s on s.id = ps.skill_id where ps.profile_id = p.id), '{}') as skills,
+       coalesce((select json_agg(json_build_object('title', e.title, 'type', e.type, 'start', e.start_date,
+                                                   'end', e.end_date, 'company', c.name))
+                   from experiences e left join companies c on c.id = e.company_id
+                  where e.profile_id = p.id), '[]') as experiences,
+       coalesce((select array_agg(pr.title) from projects pr where pr.profile_id = p.id), '{}') as projects
+  from profiles p
+ where p.is_active
+"""
+
+
+def _date(v):
+    from datetime import date
+    return date.fromisoformat(v) if v else None
+
+
+def load_people(dsn: str) -> list[Person]:
+    with psycopg.connect(dsn, connect_timeout=5) as conn:
+        rows = conn.execute(PEOPLE_SQL).fetchall()
+    people = []
+    for r in rows:
+        exps = r[14] if isinstance(r[14], list) else json.loads(r[14] or "[]")
+        people.append(Person(
+            id=r[0], full_name=r[1], stage=r[2], major=r[3], headline=r[4], graduation_year=r[5],
+            open_to_mentor=r[6], seeking_mentor=r[7], mentor_topics=list(r[8] or []), career_goal=r[9],
+            target_roles=list(r[10] or []), restricted=r[11], joined=r[12], skills=list(r[13] or []),
+            experiences=[Experience(title=e["title"], type=e["type"], start=_date(e["start"]), end=_date(e["end"]),
+                                    company=e["company"]) for e in exps],
+            projects=list(r[15] or []),
+        ))
+    return people
+
+
+def save_suggestions(dsn: str, profile_id: str, matches: list[Match]) -> None:
+    """Keeps the latest list in mentor_suggestions (the member can read their own rows)."""
+    with psycopg.connect(dsn, connect_timeout=5) as conn, conn.transaction():
+        conn.execute("delete from mentor_suggestions where profile_id = %s", (profile_id,))
+        if matches:
+            with conn.cursor() as cur:
+                cur.executemany(
+                    "insert into mentor_suggestions (profile_id, suggested_profile_id, score, reasons) values (%s, %s, %s, %s)",
+                    [(profile_id, m.id, m.score, json.dumps(m.reasons)) for m in matches],
+                )

@@ -55,18 +55,41 @@ To change the database, **add a new migration file**. Never edit one that has al
 
 ## ai-service/ — the AI
 
+The **Smart Mentor Suggestion Engine** (Capstone 1: "a simple profile-matching and ranking script").
+
 ```
 ai-service/
-├── app/main.py        the API: /health and /suggestions/{profile_id}
+├── app/
+│   ├── main.py        the API: /health and POST /suggestions/{profile_id}
+│   ├── matching.py    the engine: point rules + TF-IDF text similarity (no database code, easy to test)
+│   └── db.py          reads profiles from the database, saves results in mentor_suggestions
+├── tests/             pytest: ranking, reasons, privacy, API key
 ├── requirements.txt   Python packages
-└── .env.example       copy to .env and add the Supabase keys
+└── .env.example       copy to .env: DATABASE_URL and SERVICE_KEY
 ```
 
-Status: the service runs, but the matching engine is not built yet. Today the Mentors page uses a simple
-point system in the front end (`frontend/src/lib/data.ts`, `getMentorSuggestions`). The AI engine will replace it.
+How it works:
+
+1. The website server calls `POST /suggestions/{profile_id}` with a secret key (`X-Service-Key`).
+   Members never call the service themselves, so nobody can ask for someone else's list.
+2. The service reads every active profile with skills, jobs and projects (one SQL query).
+3. Students and interns get **mentors** (graduates and interns); graduates get **people to help**.
+4. Points: works in your target role +3, same major +3, shared skills +1 each (max 5), similar background
+   up to +4, open to mentoring +2, works at a company +1, graduated in the last 4 years +1, active member +1.
+   For graduates: looking for a mentor +3, wants help with your mentoring topics +1.
+5. "Similar background" is TF-IDF + cosine similarity (scikit-learn): rare, specific words count more than
+   common ones. The words that add most are shown as the reason, so every point is explained.
+6. Only people with 3 points or more are shown. A restricted profile is matched only on its basics
+   (stage, major, headline), the same things every member can already see.
+
+If the service is off, the Mentors page uses a simpler copy of the rules (`frontend/src/lib/data.ts`)
+and says so under the list.
 
 ```bash
 cd ai-service
 python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
-.venv/Scripts/uvicorn app.main:app --reload     # → http://localhost:8000/docs
+.venv/Scripts/uvicorn app.main:app --port 8100 --reload   # → http://127.0.0.1:8100/docs
+.venv/Scripts/python -m pytest -q tests                    # engine tests
 ```
+
+The website needs the same secret: `AI_SERVICE_URL` and `AI_SERVICE_KEY` in `frontend/.env.local`.

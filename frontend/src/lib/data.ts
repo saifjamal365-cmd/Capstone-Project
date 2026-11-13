@@ -128,7 +128,7 @@ export async function getMySkills(profileId: string): Promise<string[]> {
     .filter((n): n is string => !!n);
 }
 
-// ---------- Mentor suggestions (simple rules for now; the AI service replaces this later) ----------
+// ---------- Mentor suggestions: simple rules, used when the AI service (getSmartSuggestions) is not reachable ----------
 
 export type MentorMatch = PersonCard & { score: number; reasons: string[]; open_to_mentor: boolean };
 
@@ -289,6 +289,55 @@ export async function getNavCounts(meId: string) {
   ]);
   const messages = ((inbox.data ?? []) as { unread: number }[]).filter((c) => c.unread > 0).length;
   return { messages, notifications: notes.count ?? 0 };
+}
+
+// ---------- Smart suggestions from the AI service (UC-15) ----------
+
+export type Suggestion = PersonCard & { score: number; reasons: string[] };
+type AiSuggestion = { id: string; score: number; reasons: string[] };
+
+/** Asks the Python AI service (backend/ai-service) to rank people. Returns null if it is off or slow. */
+async function askAiService(profileId: string, limit: number): Promise<AiSuggestion[] | null> {
+  const url = process.env.AI_SERVICE_URL;
+  const key = process.env.AI_SERVICE_KEY;
+  if (!url || !key) return null;
+  try {
+    const res = await fetch(`${url}/suggestions/${profileId}?limit=${limit}`, {
+      method: "POST",
+      headers: { "X-Service-Key": key },
+      signal: AbortSignal.timeout(4000),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    return ((await res.json()) as { suggestions: AiSuggestion[] }).suggestions;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Mentors for students and interns, people to help for graduates.
+ * The AI service ranks them; the person cards are then read with the member's own access rules.
+ * If the service cannot be reached, the simple rules in this file are used instead.
+ */
+export async function getSmartSuggestions(me: MyProfile, limit = 20): Promise<{ people: Suggestion[]; source: "ai" | "rules" }> {
+  const ai = await askAiService(me.id, limit);
+  if (!ai) {
+    const people = me.stage === "graduate" ? await getMenteeSuggestions(me, limit) : await getMentorSuggestions(me, limit);
+    return { people, source: "rules" };
+  }
+  if (!ai.length) return { people: [], source: "ai" };
+  const supabase = await createClient();
+  const { data } = await supabase.from("profiles").select(`${SUMMARY}, ${EXP_LITE}`).in("id", ai.map((s) => s.id));
+  type Row = ProfileSummary & { experiences: ExpLite[] };
+  const byId = new Map(((data ?? []) as unknown as Row[]).map((r) => [r.id, r]));
+  const people = ai.flatMap((s) => {
+    const r = byId.get(s.id);
+    if (!r) return [];
+    const { experiences, ...summary } = r;
+    return [{ ...summary, role: currentRole(experiences), score: s.score, reasons: s.reasons }];
+  });
+  return { people, source: "ai" };
 }
 
 // ---------- Mentees for graduates (UC-15 from the graduate side) ----------

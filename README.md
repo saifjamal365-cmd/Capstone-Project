@@ -42,7 +42,7 @@ Each folder has its own `README.md` that explains what is inside.
 |---|---|---|---|
 | Front end | `frontend/` | Next.js 16, React 19, TypeScript, Tailwind CSS 4 | http://localhost:3000 |
 | Database (back end) | `backend/supabase/` | PostgreSQL, Supabase Auth, Realtime, Storage, Row Level Security | http://localhost:54321 (Studio: :54323) |
-| AI service (back end) | `backend/ai-service/` | Python 3.12, FastAPI | http://localhost:8000/docs |
+| AI service (back end) | `backend/ai-service/` | Python 3.12, FastAPI, scikit-learn | http://127.0.0.1:8100/docs |
 | Data pipeline | `data/` | Python scripts | run once, by hand |
 
 > **Note:** the website also has a thin server layer (files named `actions.ts`). It runs on the server, not in
@@ -60,8 +60,8 @@ cd backend && npx supabase start
 # 2) website  → http://localhost:3000
 cd frontend && npm install && npm run dev
 
-# 3) AI service → http://localhost:8000/docs
-cd backend/ai-service && python -m venv .venv && .venv/Scripts/pip install -r requirements.txt && .venv/Scripts/uvicorn app.main:app --reload
+# 3) AI service → http://127.0.0.1:8100/docs
+cd backend/ai-service && python -m venv .venv && .venv/Scripts/pip install -r requirements.txt && .venv/Scripts/uvicorn app.main:app --port 8100 --reload
 ```
 
 Copy `frontend/.env.example` → `frontend/.env.local` and `backend/ai-service/.env.example` → `backend/ai-service/.env`,

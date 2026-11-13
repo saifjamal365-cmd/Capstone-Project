@@ -14,7 +14,7 @@ This file explains which tools we use to build NEXTSTEP and why. It can be copie
 | File uploads | **Supabase Storage** | Resource-library files. Covers UC-21. (We do not store profile photos: photos count as private data.) |
 | Security | **Row Level Security (RLS) in Postgres** | The database itself checks who can read or change each row (for example, only the two people in a chat can read it). |
 | AI service | **Python 3.12 + FastAPI** | Our team studies AI & DS, so Python is our strongest language. Used for the Smart Mentor Suggestion Engine and the data pipeline. |
-| Mentor matching | **sentence-transformers + pgvector** | Turns each profile (skills, major, experience) into numbers ("embeddings") and finds the closest people. Simple, explainable, fast. |
+| Mentor matching | **scikit-learn (TF-IDF + cosine similarity) + clear point rules** | Each profile (skills, headline, jobs, projects, goals) becomes a TF-IDF vector; cosine similarity finds people with a similar background, and point rules (target role, shared skills, major, open to mentoring) add the rest. Every point comes with a reason the member can read. Light enough for a free server (no 1 GB model download). Embeddings (sentence-transformers + pgvector, the `profile_embeddings` table is ready) are a possible later upgrade. |
 | Data pipeline | **Python scripts** (plain Python + psycopg) | Cleans LinkedIn alumni data, removes duplicates and private fields, then loads it into the database. |
 | Hosting | **Vercel** (website), **Supabase Cloud** (database), **Render** (AI service) | All have free plans and deploy straight from GitHub. |
 | Code + teamwork | **Git + GitHub** | Source code link for the report, history of who did what, pull requests for review. |

@@ -5,7 +5,7 @@ import { Icon } from "@/components/icons";
 import { PersonRow } from "@/components/people";
 import { SubmitButton } from "@/components/submit-button";
 import { requireProfile } from "@/lib/auth";
-import { getMenteeSuggestions, getMentorSuggestions } from "@/lib/data";
+import { getSmartSuggestions } from "@/lib/data";
 import { startConversation } from "../messages/actions";
 
 export const metadata: Metadata = { title: "Mentors" };
@@ -22,7 +22,7 @@ export default function MentorsPage() {
 async function Mentors() {
   const me = await requireProfile();
   const graduate = me.stage === "graduate";
-  const people = graduate ? await getMenteeSuggestions(me, 20) : await getMentorSuggestions(me, 20);
+  const { people, source } = await getSmartSuggestions(me, 20);
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
@@ -34,8 +34,8 @@ async function Mentors() {
           </h1>
           <p className="mt-2 text-white/80">
             {graduate
-              ? "People looking for a mentor come first, then your major and shared skills."
-              : "Matched on your major, your skills and the roles you are aiming for."}
+              ? "People looking for a mentor get extra points, then your major, shared skills and similar interests."
+              : "Matched on the roles you are aiming for, your skills, your major and how similar your background is."}
             {!graduate && !me.target_roles.length && !me.career_goal && " Add a career goal to your profile for better matches."}
           </p>
           {graduate && !me.open_to_mentor && (
@@ -82,6 +82,12 @@ async function Mentors() {
           </div>
         )}
       </section>
+      <p className="flex items-center justify-center gap-1.5 text-xs text-muted">
+        <Icon name={source === "ai" ? "sparkle" : "clock"} size={14} />
+        {source === "ai"
+          ? "Ranked by the HTU NEXTSTEP AI engine. Every point comes with a reason."
+          : "The AI engine is offline right now, so a simpler matching is shown."}
+      </p>
     </div>
   );
 }
