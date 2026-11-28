@@ -89,7 +89,8 @@ function Quality({ data }: { data: AdminInsights }) {
       <h2 className="font-bold text-heading">Data quality</h2>
       <p className="mb-3 text-xs text-muted">
         How complete the {q.profiles} profiles are ({q.graduates} graduates, {q.joined} signed-up members, {q.restricted} with limited
-        visibility). Low bars mean the matching numbers above rest on less data.
+        visibility). Low bars mean the matching numbers above rest on less data. {q.student_activities} roles in student clubs
+        and teams are not counted as jobs or employers.
       </p>
       <div className="grid gap-5 md:grid-cols-2">
         <PercentList

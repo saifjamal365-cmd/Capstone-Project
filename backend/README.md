@@ -102,12 +102,14 @@ and saves two rows in `career_insights`: `members` (every member can read it, pa
 (admins only: adds outcomes by graduation year and data quality). The admin can download the totals as CSV.
 
 - **Job fields** come from job titles with keyword rules, checked in order ("Data Engineer" → Data & AI).
+  "Where students intern" uses the same rules on each person's latest internship. Roles in student clubs and
+  teams (club, society, racing, AIESEC, GDG...) are not counted as jobs or employers.
 - **Time to first job**: months from 1 July of the graduation year to the first full-time job (jobs that started
   more than 6 months before graduation count as jobs while studying).
 - **Top skills** per field are ranked by how many people list them, keeping only skills with a lift of 1.2 or
   more (lift = how many times more common the skill is in that field than across everyone).
 - **Privacy**: every number is about a group of 5 or more people; smaller groups are joined into "Other" or left
-  out. Company names are listed without counts, and only when 3 or more HTU people worked there. Restricted
+  out. Company names (jobs and internships apart) are listed without counts, most common first. Restricted
   profiles add only their stage, major and graduation year.
 
 The website needs the same secret: `AI_SERVICE_URL` and `AI_SERVICE_KEY` in `frontend/.env.local`.

@@ -2,7 +2,7 @@
 
 Questions answered (for members and the admin):
   1. Job fields by major: where people from each major work now (Data & AI, Software, Cyber security...)
-     and the companies that hire them.
+     and the companies that hire them (and the ones that take their interns).
   2. Time to first job: months from graduation to the first full-time job.
   3. Top skills per job field: the skills most common in each field, and their "lift" (how many times more
      common the skill is in that field than across everyone). Skills with a lift below 1.2 are left out.
@@ -12,7 +12,7 @@ For the admin only: outcomes by graduation year and a data quality summary.
 Privacy rules (checked by the tests):
   * Every number shown is about a group of at least MIN_GROUP (5) people. Smaller groups are merged into
     "Other" or left out, so no single person can be picked out.
-  * Company names are listed without counts, and only when at least MIN_COMPANY (3) HTU people worked there.
+  * Company names are listed without counts (any member can already search people by company).
   * Restricted profiles only add their basics (stage, major, graduation year), never their jobs or skills.
   * Inactive profiles and admin accounts are left out.
 """
@@ -20,14 +20,13 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from statistics import median
 
 from .matching import Experience, Person, public_view
 
 MIN_GROUP = 5            # smallest group any number is shown for
-MIN_COMPANY = 3          # HTU people needed before a company name is listed
 MIN_SKILL = 3            # people needed before a skill is listed in a field
 MIN_LIFT = 1.2           # a skill must be at least 1.2x more common in the field than overall to be listed
 GRADUATION_MONTH = 7     # HTU graduations are in the summer: a graduation year counts from 1 July
@@ -69,8 +68,16 @@ def job_field(title: str) -> str:
 
 # ---------- cleaning helpers ----------
 
-_HTU = re.compile(r"hussein technical university|^htu$|^htu\b(?! racing)")
+_HTU = re.compile(r"hus+[ae]i?n\s+(?:bin\s+abdullah\s+)?technical\s+university|^htu$|^htu\b")
 _COMPANY_NOISE = {"jordan", "ltd", "llc", "inc", "co", "company", "group", "plc", "the", "limited", "corp", "corporation"}
+# Student clubs, teams and societies people list as "jobs" on LinkedIn: real experience, but not an employer.
+_STUDENT_ACTIVITY = re.compile(
+    r"\b(?:clubs?|society|chapter|racing|students?|aiesec|ieee|acm|enactus|model united nations|mun|scouts?|"
+    r"student council|hackathon|gdg|on campus)\b")
+
+
+def is_student_activity(company: str | None) -> bool:
+    return bool(company and _STUDENT_ACTIVITY.search(company.lower()))
 
 
 def company_key(name: str | None) -> str | None:
@@ -134,9 +141,15 @@ class _Names:
 
 # ---------- the four insights ----------
 
-def _fields(people: list[Person]) -> dict:
-    """Which job fields people work in now (or last), counting each person once."""
-    roles = [r for r in (main_role(p) for p in people) if r]
+def _last_internship(p: Person) -> Experience | None:
+    ts = [e for e in p.experiences if e.type in TRAINING]
+    return max(ts, key=lambda e: e.start or date.min) if ts else None
+
+
+def _fields(people: list[Person], internships: bool = False) -> dict:
+    """Which job fields people work in now (or last), counting each person once.
+    With internships=True: the field of each person's latest internship instead."""
+    roles = [r for r in ((_last_internship if internships else main_role)(p) for p in people) if r]
     counts = Counter(job_field(r.title) for r in roles)
     shown = [(f, n) for f, n in counts.most_common() if f != OTHER and n >= MIN_GROUP]
     other = len(roles) - sum(n for _, n in shown)
@@ -146,14 +159,17 @@ def _fields(people: list[Person]) -> dict:
     return {"n": len(roles), "rows": rows} if len(roles) >= MIN_GROUP else {"n": len(roles), "rows": []}
 
 
-def _companies(people: list[Person], names: _Names) -> list[str]:
-    """Companies where at least MIN_COMPANY of these people had a job or internship. Names only, no counts."""
-    per_company: Counter = Counter()
-    for p in people:
-        keys = {company_key(e.company) for e in work(p)} - {None}
-        per_company.update(keys)
-    keys = [k for k, n in per_company.most_common() if n >= MIN_COMPANY]
-    return sorted((names[k] for k in keys), key=str.lower)
+def _companies(people: list[Person], names: _Names) -> dict[str, list[str]]:
+    """Companies where these people had a job, and where they did an internship. Names only, no counts:
+    the most common first (then A-Z), so the companies that hire HTU people most come at the top."""
+    out = {}
+    for kind, types in (("jobs", ("job",)), ("internships", TRAINING)):
+        per_company: Counter = Counter()
+        for p in people:
+            per_company.update({company_key(e.company) for e in p.experiences if e.type in types} - {None})
+        ranked = sorted(per_company.items(), key=lambda kv: (-kv[1], names[kv[0]].lower()))
+        out[kind] = [names[k] for k, _ in ranked]
+    return out
 
 
 def _time_to_job(graduates: list[Person], today: date) -> dict | None:
@@ -275,6 +291,8 @@ def _outcomes_by_year(graduates: list[Person], today: date) -> list[dict]:
 def _quality(everyone: list[Person], used: list[Person]) -> dict:
     exps = [e for p in used for e in work(p)]
     return {
+        "student_activities": sum(is_student_activity(e.company) for p in everyone if not p.restricted
+                                  for e in work(p)),
         "profiles": len(everyone),
         "graduates": sum(p.stage == "graduate" for p in everyone),
         "with_major": sum(bool(p.major) for p in everyone),
@@ -297,6 +315,7 @@ def _block(people: list[Person], today: date, names: _Names) -> dict:
         "people": len(people),
         "graduates": len(graduates),
         "fields": _fields(graduates),
+        "intern_fields": _fields(people, internships=True),   # students, interns and graduates alike
         "companies": _companies(people, names),
         "time_to_job": _time_to_job(graduates, today),
         "internship_to_job": _internship_to_job(people),
@@ -306,7 +325,9 @@ def _block(people: list[Person], today: date, names: _Names) -> dict:
 def build(everyone: list[Person], today: date | None = None) -> tuple[dict, dict]:
     """Returns (members_view, admin_view). The admin view is the members view plus two admin-only sections."""
     today = today or date.today()
-    used = [public_view(p) for p in everyone]          # restricted profiles keep only their basics
+    # restricted profiles keep only their basics; student clubs and teams are not counted as jobs or employers
+    used = [replace(v, experiences=[e for e in v.experiences if not is_student_activity(e.company)])
+            for v in (public_view(p) for p in everyone)]
     names = _Names()
     for p in used:
         for e in work(p):
@@ -322,10 +343,9 @@ def build(everyone: list[Person], today: date | None = None) -> tuple[dict, dict
             by_major[major] = _block(group, today, names)
 
     members = {
-        "version": 1,
+        "version": 2,
         "computed_at": today.isoformat(),
         "min_group": MIN_GROUP,
-        "min_company": MIN_COMPANY,
         "all": _block(used, today, names),
         "by_major": by_major,
         "skills_by_field": _skills_by_field(used, names),

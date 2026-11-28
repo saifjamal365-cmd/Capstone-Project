@@ -1,5 +1,6 @@
 // The Career insights sections shared by the member page (/insights) and the admin page (/admin/insights).
 import { BarList, PercentList, StatTile } from "@/components/charts";
+import { CompanyList } from "@/components/company-list";
 import { Icon } from "@/components/icons";
 import { Tabs } from "@/components/ui";
 import { type InsightBlock, type MembersInsights, pct } from "@/lib/insights";
@@ -53,10 +54,12 @@ export function InsightsView({
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Fields block={block} />
+        <InternFields block={block} />
         <TimeToJob block={block} />
         <Internships block={block} />
-        <Companies block={block} min={data.min_company} />
       </div>
+
+      <Companies block={block} />
 
       <Skills data={data} mySkills={mySkills} />
       <About data={data} />
@@ -87,6 +90,20 @@ function Fields({ block }: { block: InsightBlock }) {
         <BarList data={rows.map((r) => ({ label: `${r.field} · ${pct(r.share)}`, value: r.n }))} barClass="bg-chart-graduate" label="Job field" />
       ) : (
         <NotEnough what="job fields for this major" />
+      )}
+    </Card>
+  );
+}
+
+function InternFields({ block }: { block: InsightBlock }) {
+  const rows = block.intern_fields.rows;
+  const onlyOther = rows.length === 1 && rows[0]!.field === "Other fields";
+  return (
+    <Card title="Where students intern" subtitle={`Field of the latest internship of ${block.intern_fields.n} students, interns and graduates`}>
+      {rows.length && !onlyOther ? (
+        <BarList data={rows.map((r) => ({ label: `${r.field} · ${pct(r.share)}`, value: r.n }))} barClass="bg-chart-intern" label="Internship field" />
+      ) : (
+        <NotEnough what="internship fields for this major" />
       )}
     </Card>
   );
@@ -141,20 +158,24 @@ function Internships({ block }: { block: InsightBlock }) {
   );
 }
 
-function Companies({ block, min }: { block: InsightBlock; min: number }) {
+function Companies({ block }: { block: InsightBlock }) {
+  const { jobs, internships } = block.companies;
   return (
-    <Card title="Companies that hired HTU people" subtitle={`At least ${min} HTU people had a job or internship here. Names only, in A–Z order.`}>
-      {block.companies.length ? (
-        <ul className="flex flex-wrap gap-2">
-          {block.companies.map((c) => (
-            <li key={c} className="flex items-center gap-1.5 border border-line bg-surface-2 px-2.5 py-1 text-sm">
-              <Icon name="briefcase" size={14} className="text-muted" /> {c}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <NotEnough what="company names" />
-      )}
+    <Card title="Companies that hire HTU people" subtitle="Companies that hired the most HTU people come first. Click a company to find people who worked there.">
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div>
+          <h3 className="mb-2 text-sm font-bold text-heading">
+            Jobs <span className="font-normal text-muted">· {jobs.length} companies</span>
+          </h3>
+          {jobs.length ? <CompanyList names={jobs} /> : <p className="text-sm text-muted">No jobs listed yet.</p>}
+        </div>
+        <div>
+          <h3 className="mb-2 text-sm font-bold text-heading">
+            Internships <span className="font-normal text-muted">· {internships.length} companies</span>
+          </h3>
+          {internships.length ? <CompanyList names={internships} /> : <p className="text-sm text-muted">No internships listed yet.</p>}
+        </div>
+      </div>
     </Card>
   );
 }

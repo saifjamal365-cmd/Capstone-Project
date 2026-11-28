@@ -16,7 +16,8 @@ export type InsightBlock = {
   people: number;
   graduates: number;
   fields: { n: number; rows: FieldRow[] };
-  companies: string[];
+  intern_fields: { n: number; rows: FieldRow[] }; // field of each person's latest internship
+  companies: { jobs: string[]; internships: string[] }; // most common first, names only
   time_to_job: TimeToJob | null;
   internship_to_job: InternshipToJob | null;
 };
@@ -25,7 +26,6 @@ export type MembersInsights = {
   version: number;
   computed_at: string;
   min_group: number;
-  min_company: number;
   all: InsightBlock;
   by_major: Record<string, InsightBlock>;
   skills_by_field: FieldSkills[];
@@ -39,6 +39,7 @@ export type YearOutcome = {
   none_listed: number;
 };
 export type Quality = {
+  student_activities: number; // club and team roles left out of jobs and employers
   profiles: number;
   graduates: number;
   with_major: number;
@@ -58,7 +59,9 @@ export async function getInsights(audience: "admin"): Promise<{ data: AdminInsig
 export async function getInsights(audience: "members" | "admin") {
   const supabase = await createClient();
   const { data } = await supabase.from("career_insights").select("data, computed_at").eq("audience", audience).maybeSingle();
-  return data ? { data: data.data, at: data.computed_at as string } : null;
+  // results saved before version 2 had one company list; they show as "not ready" until the next Refresh
+  if (!data || (data.data as { version?: number }).version !== 2) return null;
+  return { data: data.data, at: data.computed_at as string };
 }
 
 export const pct = (share: number) => `${Math.round(share * 100)}%`;
@@ -71,7 +74,10 @@ export function insightRows(d: AdminInsights): string[][] {
     rows.push(["profiles", group, "people", String(b.people)], ["profiles", group, "graduates", String(b.graduates)]);
     rows.push(["job fields", group, "graduates with a job listed", String(b.fields.n)]);
     for (const f of b.fields.rows) rows.push(["job fields", group, f.field, String(f.n)]);
-    for (const c of b.companies) rows.push(["companies (3+ HTU people)", group, c, ""]);
+    rows.push(["internship fields", group, "people with an internship listed", String(b.intern_fields.n)]);
+    for (const f of b.intern_fields.rows) rows.push(["internship fields", group, f.field, String(f.n)]);
+    b.companies.jobs.forEach((c, n) => rows.push(["companies: jobs (most common first)", group, c, String(n + 1)]));
+    b.companies.internships.forEach((c, n) => rows.push(["companies: internships (most common first)", group, c, String(n + 1)]));
     const t = b.time_to_job;
     if (t) {
       rows.push(

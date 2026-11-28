@@ -2,7 +2,7 @@
 Run: backend/ai-service/.venv/Scripts/python -m pytest -q backend/ai-service/tests"""
 from datetime import date
 
-from app.insights import MIN_COMPANY, MIN_GROUP, OTHER, build, company_key, job_field
+from app.insights import MIN_GROUP, OTHER, build, company_key, is_student_activity, job_field
 from app.matching import Experience, Person
 
 TODAY = date(2026, 11, 28)
@@ -64,7 +64,9 @@ def test_job_fields_first_match_wins():
 def test_company_names_are_merged():
     assert company_key("Zain Jordan") == company_key("Zain") == company_key("ZAIN")
     assert company_key("Al Hussein Technical University (HTU)") == company_key("HTU") == "htu"
-    assert company_key("HTU Racing") != "htu"
+    assert company_key("Al-Hussain Technical University") == company_key("Al Hussein Bin Abdullah Technical University") == "htu"
+    assert is_student_activity("HTU Racing") and is_student_activity("Data Science Club – HTU")
+    assert is_student_activity("AIESEC in Jordan") and not is_student_activity("Zain Jordan")
     assert company_key("RIFAD | رفاد") == "rifad"
     assert company_key("  ") is None
 
@@ -92,12 +94,45 @@ def test_small_fields_go_to_other_and_other_needs_five_too():
     assert "Cyber security" not in every and OTHER in every
 
 
-def test_company_names_need_three_people_and_have_no_counts():
+def test_companies_most_common_first_names_only():
     members, _ = build(population(), TODAY)
-    companies = members["all"]["companies"]
-    assert companies == ["Bank X", "Zain"] or companies == ["Bank X", "Zain Jordan"]
-    assert all(isinstance(c, str) for c in companies)
-    assert MIN_COMPANY == 3
+    jobs = members["all"]["companies"]["jobs"]
+    # Zain (6 people, two spellings merged) first, then Bank X (3), then the single-person companies A-Z
+    assert jobs[0] in ("Zain", "Zain Jordan") and jobs[1] == "Bank X"
+    assert jobs[2:] == sorted(jobs[2:], key=str.lower) and "Shop A" in jobs and "Soft 8" in jobs
+    assert len(jobs) == 2 + 2 + 5 + 2                 # Zain, Bank X, 2 startups, 5 software firms, 2 shops
+    assert all(isinstance(c, str) for c in jobs)      # names only, never counts
+    assert members["all"]["companies"]["internships"] == []
+    assert "Bank X" not in members["by_major"][DS]["companies"]["jobs"]   # per major: only that major's companies
+
+
+def test_internship_companies_are_listed_apart():
+    people = [Person(id=f"i{i}", full_name="I", stage="student", major=DS, experiences=[
+        Experience("Data Intern", "internship", date(2025, 6, 1), date(2025, 9, 1), "Orange Jordan"),
+        Experience("Trainee", "apprenticeship", date(2025, 1, 1), date(2025, 3, 1), "Aspire")]) for i in range(2)]
+    c = build(people, TODAY)[0]["all"]["companies"]
+    assert c == {"jobs": [], "internships": ["Aspire", "Orange Jordan"]}
+
+
+def test_student_clubs_are_not_jobs_or_employers():
+    people = population()
+    for p in people[:6]:   # six data analysts are also club presidents
+        p.experiences.append(Experience("President", "job", date(2022, 1, 1), None, "Data Science Club - HTU"))
+    members, admin = build(people, TODAY)
+    assert "Data Science Club - HTU" not in members["all"]["companies"]["jobs"]
+    assert members["by_major"][DS]["fields"]["rows"][0] == {"field": "Data & AI", "n": 8, "share": round(8 / 15, 3)}
+    assert admin["quality"]["student_activities"] == 6
+
+
+def test_where_people_intern_by_field():
+    people = [Person(id=f"d{i}", full_name="D", stage="student", major=DS, experiences=[
+        Experience("Software Intern", "internship", date(2024, 6, 1), date(2024, 8, 1), "A"),
+        Experience("Data Science Intern", "internship", date(2025, 6, 1), None, "B")]) for i in range(5)]
+    people += [Person(id=f"c{i}", full_name="C", stage="intern", major=CYBER, experiences=[
+        Experience("SOC Intern", "internship", date(2025, 6, 1), None, "C")]) for i in range(2)]
+    f = build(people, TODAY)[0]["all"]["intern_fields"]
+    assert f["n"] == 7                                 # one internship per person: the latest
+    assert f["rows"] == [{"field": "Data & AI", "n": 5, "share": round(5 / 7, 3)}]   # 2 cyber interns: too few
 
 
 def test_time_to_first_job():
@@ -149,7 +184,7 @@ def test_restricted_profiles_add_only_their_basics():
                    skills=["Kali Linux"], restricted=True) for i in range(6)]
     members, admin = build(people + hidden, TODAY)
     assert members["all"]["graduates"] == len(people) + 6            # counted as graduates
-    assert "Secret Co" not in members["all"]["companies"]            # but their jobs are not used
+    assert "Secret Co" not in members["all"]["companies"]["jobs"]    # but their jobs are not used
     assert all(f["field"] != "Cyber security" for f in members["all"]["fields"]["rows"])
     assert admin["quality"]["restricted"] == 6
 
