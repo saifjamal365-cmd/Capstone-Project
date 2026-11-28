@@ -218,7 +218,7 @@ def _skills_by_field(people: list[Person], names: _Names) -> list[dict]:
         here = Counter(k for p in group for k in keys_of[p.id])
         lift = {k: (c / len(group)) / (overall[k] / len(with_skills)) for k, c in here.items()}
         # most common first, but only skills that stand out in this field: "Teamwork" is everywhere, so it says nothing
-        top = [(k, c) for k, c in here.most_common() if c >= MIN_SKILL and lift[k] >= MIN_LIFT][:8]
+        top = [(k, c) for k, c in sorted(here.items(), key=lambda kc: (-kc[1], kc[0])) if c >= MIN_SKILL and lift[k] >= MIN_LIFT][:8]
         if not top:
             continue
         out.append({
@@ -285,7 +285,7 @@ def _roles(people: list[Person], names: _Names) -> list[dict]:
         if len(group) >= MIN_GROUP:
             here = Counter(k for p in group for k in keys_of[p.id])
             lift = {k: (c / len(group)) / (overall[k] / len(with_skills)) for k, c in here.items()}
-            top = [(k, c) for k, c in here.most_common()
+            top = [(k, c) for k, c in sorted(here.items(), key=lambda kc: (-kc[1], kc[0]))
                    if c >= MIN_SKILL and k not in SOFT_SKILLS and (lift[k] >= MIN_LIFT or c / len(group) >= ROLE_SKILL_SHARE)][:12]
             role["n"] = len(group)
             role["skills"] = [{"skill": names["skill:" + k], "share": _share(c, len(group)), "lift": round(lift[k], 2)}

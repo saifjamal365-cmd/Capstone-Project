@@ -68,13 +68,14 @@ export type PeopleFilters = {
   year?: string;
   skill?: string;
   company?: string;
+  mode?: string;
   page?: number;
 };
 
 export const PAGE_SIZE = 20;
 
-export async function searchPeople(f: PeopleFilters) {
-  const supabase = await createClient();
+/** The filter part of a people search (shared by normal search and search by meaning). */
+function peopleQuery(supabase: Awaited<ReturnType<typeof createClient>>, f: PeopleFilters) {
   const skill = f.skill ? safe(f.skill) : "";
   const company = f.company ? safe(f.company) : "";
   const select = [
@@ -88,21 +89,68 @@ export async function searchPeople(f: PeopleFilters) {
     .join(", ");
 
   let query = supabase.from("profiles").select(select, { count: "exact" });
-  const q = f.q ? safe(f.q) : "";
-  if (q) query = query.or(`full_name.ilike.%${q}%,headline.ilike.%${q}%,major.ilike.%${q}%`);
   if (f.stage && ["student", "intern", "graduate"].includes(f.stage)) query = query.eq("stage", f.stage as Stage);
   if (f.major) query = query.eq("major", f.major);
   if (f.year && /^\d{4}$/.test(f.year)) query = query.eq("graduation_year", Number(f.year));
   if (skill) query = query.ilike("profile_skills.skills.name", skill);
   if (company) query = query.ilike("experiences.companies.name", `%${company}%`);
+  return query; // not awaited here: the caller adds its own parts first
+}
 
+type CardRow = ProfileSummary & { experiences?: ExpLite[] };
+
+export async function searchPeople(f: PeopleFilters) {
+  let query = peopleQuery(await createClient(), f);
+  const q = f.q ? safe(f.q) : "";
+  if (q) query = query.or(`full_name.ilike.%${q}%,headline.ilike.%${q}%,major.ilike.%${q}%`);
   const page = Math.max(1, f.page ?? 1);
   const { data, count, error } = await query
     .order("full_name")
     .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
   if (error) throw new Error(error.message);
-  const rows = (data ?? []) as unknown as (ProfileSummary & { experiences?: ExpLite[] })[];
+  const rows = (data ?? []) as unknown as CardRow[];
   return { people: rows.map(toCard), total: count ?? 0, page };
+}
+
+export const MEANING_LIMIT = 20;
+export type MeaningCard = PersonCard & { similarity: number };
+
+/**
+ * Smart search: the AI service finds the profiles closest in meaning to a sentence ("people who built chatbots"),
+ * then the cards are read with the member's own access rules and the other filters, in the service's order.
+ * Returns null if the service is off, still starting, or slow, so the page can fall back to normal search.
+ */
+export async function searchByMeaning(f: PeopleFilters): Promise<MeaningCard[] | null> {
+  const url = process.env.AI_SERVICE_URL;
+  const key = process.env.AI_SERVICE_KEY;
+  const q = f.q?.trim().slice(0, 200) ?? "";
+  if (!url || !key || q.length < 3) return null;
+  let hits: { id: string; similarity: number }[];
+  try {
+    // With other filters on, ask for more so that enough are left after filtering.
+    const filtered = Boolean(f.stage || f.major || f.year || f.skill || f.company);
+    const limit = String(filtered ? 50 : MEANING_LIMIT);
+    const res = await fetch(`${url}/search?${new URLSearchParams({ q, limit })}`, {
+      method: "POST",
+      headers: { "X-Service-Key": key },
+      signal: AbortSignal.timeout(6000),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    hits = ((await res.json()) as { results: { id: string; similarity: number }[] }).results;
+  } catch {
+    return null;
+  }
+  if (!hits.length) return [];
+  const { data, error } = await peopleQuery(await createClient(), f).in("id", hits.map((h) => h.id));
+  if (error) throw new Error(error.message);
+  const byId = new Map(((data ?? []) as unknown as CardRow[]).map((r) => [r.id, r]));
+  return hits
+    .flatMap((h) => {
+      const r = byId.get(h.id);
+      return r ? [{ ...toCard(r), similarity: h.similarity }] : [];
+    })
+    .slice(0, MEANING_LIMIT);
 }
 
 export async function getMajors(): Promise<string[]> {

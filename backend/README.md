@@ -61,12 +61,15 @@ The **Smart Mentor Suggestion Engine** (Capstone 1: "a simple profile-matching a
 ```
 ai-service/
 ├── app/
-│   ├── main.py        the API: /health, POST /suggestions/{profile_id}, POST /insights/refresh
-│   ├── matching.py    the engine: point rules + TF-IDF text similarity (no database code, easy to test)
+│   ├── main.py        the API: /health, POST /suggestions/{profile_id}, POST /search, POST /insights/refresh
+│   ├── matching.py    the engine: point rules + TF-IDF + embeddings (no database code, easy to test)
+│   ├── embeddings.py  sentence embeddings (fastembed, all-MiniLM-L6-v2) with a cache
+│   ├── evaluate.py    offline evaluation of the engine → docs/engine-evaluation.md
 │   ├── insights.py    career insights: job fields, time to first job, top skills, internship to job
-│   └── db.py          reads profiles, saves results in mentor_suggestions and career_insights
-├── tests/             pytest: ranking, reasons, insights, privacy, API key
+│   └── db.py          reads profiles, saves results in mentor_suggestions, profile_embeddings, career_insights
+├── tests/             pytest: ranking, reasons, embeddings, evaluation, insights, privacy, API key
 ├── requirements.txt   Python packages
+├── .models/           the downloaded model (git-ignored, about 90 MB, made on first start)
 └── .env.example       copy to .env: DATABASE_URL and SERVICE_KEY
 ```
 
@@ -79,8 +82,10 @@ How it works:
 4. Points: works in your target role +3, same major +3, shared skills +1 each (max 5), similar background
    up to +4, open to mentoring +2, works at a company +1, graduated in the last 4 years +1, active member +1.
    For graduates: looking for a mentor +3, wants help with your mentoring topics +1.
-5. "Similar background" is TF-IDF + cosine similarity (scikit-learn): rare, specific words count more than
-   common ones. The words that add most are shown as the reason, so every point is explained.
+5. "Similar background" mixes two measures: TF-IDF + cosine similarity (scikit-learn), where rare, specific
+   words count more than common ones, and **sentence embeddings** (below), which match texts close in meaning
+   even with different words. 75% embeddings, 25% TF-IDF. The shared words are shown as the reason, or
+   "close in meaning" when only the embeddings matched, so every point is explained.
 6. Only people with 3 points or more are shown. A restricted profile is matched only on its basics
    (stage, major, headline), the same things every member can already see.
 
@@ -92,7 +97,31 @@ cd ai-service
 python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
 .venv/Scripts/uvicorn app.main:app --port 8100 --reload   # → http://127.0.0.1:8100/docs
 .venv/Scripts/python -m pytest -q tests                    # engine tests
+.venv/Scripts/python -m app.evaluate                       # engine evaluation → docs/engine-evaluation.md
 ```
+
+### Embeddings and search by meaning
+
+- **Model**: all-MiniLM-L6-v2 (384 numbers per text) run locally with fastembed (ONNX, no GPU, no paid API).
+  It is downloaded once into `ai-service/.models/` on the first start.
+- **When the service starts**, a background thread loads the model, reads the vectors saved in
+  `profile_embeddings` and makes vectors only for new or edited profiles (each vector is saved with a hash of
+  its text). Until it is ready, `/health` says `"embeddings": "off"`, suggestions use TF-IDF only and `/search`
+  answers 503. `EMBEDDINGS=false` in `.env` turns embeddings off.
+- **Search by meaning** (People page → Search by: Meaning): the website server calls `POST /search?q=...`
+  with the secret key. The service turns the sentence into a vector and asks Postgres (pgvector, HNSW index)
+  for the closest profiles. The website then reads those cards with the member's own access rules and the other
+  filters, and shows the 20 closest. If the service is off, normal search is shown with a note.
+  Restricted profiles are matched only on their basics, as in suggestions.
+
+### Engine evaluation
+
+`python -m app.evaluate` tests the engine offline with real profiles: for each graduate or intern with a current
+job, the job and headline are hidden and the person is treated as a student with the same skills, major and
+projects. A suggestion counts as right if that mentor works in the same target role (the 13 roles of Path to
+your goal). It compares rules only, TF-IDF, embeddings and their mixes (precision@10, hit@10, MRR, 95% bootstrap
+intervals, a paired before/after test and a weight sweep) and writes `docs/engine-evaluation.md` and `.svg`
+(totals only, no names).
 
 ### Career insights
 

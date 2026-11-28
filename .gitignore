@@ -25,3 +25,6 @@ Thumbs.db
 # ── Supabase local ──
 backend/supabase/.temp/
 backend/supabase/.branches/
+
+# embedding model files (downloaded on first start)
+.models/

@@ -4,6 +4,7 @@ pydantic-settings==2.*
 psycopg[binary]==3.*
 numpy==2.*
 scikit-learn==1.*
+fastembed==0.9.*       # sentence embeddings (all-MiniLM-L6-v2 on ONNX, no PyTorch)
 # tests
 pytest==9.*
 httpx==0.*

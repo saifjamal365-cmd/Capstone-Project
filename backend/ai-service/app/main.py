@@ -1,14 +1,22 @@
-"""HTU NEXTSTEP AI service: the Smart Mentor Suggestion Engine and Career insights.
+"""HTU NEXTSTEP AI service: the Smart Mentor Suggestion Engine, smart search and Career insights.
 
-The website server calls POST /suggestions/{profile_id} with the shared service key. The service reads the
-profiles from the database, ranks them (app/matching.py), saves the list in mentor_suggestions and returns it.
-POST /insights/refresh works out the career insights (app/insights.py) and saves them in career_insights.
-Only the website server knows the key, so members cannot ask for someone else's suggestions.
+The website server calls the service with the shared service key (only the website server knows it, so members
+cannot ask for someone else's suggestions):
+  POST /suggestions/{profile_id}   ranks mentors (app/matching.py), saves them in mentor_suggestions
+  POST /search?q=...               people closest in meaning to a sentence (embeddings + pgvector)
+  POST /insights/refresh           works out the career insights (app/insights.py), saves them in career_insights
+
+Embeddings (app/embeddings.py): when the service starts, a background thread loads the model and makes sure every
+profile has an up-to-date vector. Until that is done (about 30 s the first time), suggestions use TF-IDF only and
+search answers 503, so the website falls back to its normal search.
 """
 from __future__ import annotations
 
+import logging
 import secrets
+import threading
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import UUID
 
@@ -16,24 +24,73 @@ from fastapi import FastAPI, Header, HTTPException, Query
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from . import db
+from .embeddings import CachedEmbedder
 from .insights import build as build_insights
-from .matching import suggest
+from .matching import Person, public_view, suggest, text_of
+
+log = logging.getLogger("uvicorn.error")
+SEARCH_MIN_SIMILARITY = 0.25   # below this a profile has nothing to do with the sentence
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=Path(__file__).resolve().parents[1] / ".env", extra="ignore")
     database_url: str = ""
     service_key: str = ""
+    embeddings: bool = True        # EMBEDDINGS=false turns the meaning match off (TF-IDF only)
+
+
+class Meaning:
+    """The embedder plus what is already saved in profile_embeddings."""
+
+    def __init__(self) -> None:
+        self.embedder = CachedEmbedder()
+        self.saved: dict[str, str] = {}      # profile id -> text hash in the database
+        self.ready = False
+        self.error: str | None = None
+
+    def sync(self, people: list[Person]) -> None:
+        """Make sure every profile has a vector for its current text, and save new ones."""
+        self.embedder([(p.id, text_of(public_view(p), with_goals=False)) for p in people])
+        self.save()
+
+    def save(self) -> None:
+        rows = self.embedder.take_pending(self.saved)
+        if rows:
+            db.save_embeddings(settings.database_url, rows)
+            self.saved.update({pid: h for pid, h, _ in rows})
+
+    def warm_up(self) -> None:
+        try:
+            started = time.perf_counter()
+            stored = db.load_embeddings(settings.database_url)
+            self.embedder.load(stored)
+            self.saved = {pid: h for pid, (h, _) in stored.items()}
+            self.sync(db.load_people(settings.database_url))
+            self.ready = True
+            log.info("Embeddings ready in %.1f s", time.perf_counter() - started)
+        except Exception as e:   # the service keeps working with TF-IDF only
+            self.error = str(e)
+            log.warning("Embeddings not available: %s", e)
 
 
 settings = Settings()
-app = FastAPI(title="HTU NEXTSTEP AI Service", version="1.0.0")
+meaning = Meaning()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if settings.embeddings and settings.database_url:
+        threading.Thread(target=meaning.warm_up, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="HTU NEXTSTEP AI Service", version="1.1.0", lifespan=lifespan)
 
 
 @app.get("/health")
 def health() -> dict:
     """Simple check used by hosting (Render) and by our tests."""
-    return {"status": "ok", "service": "htu-nextstep-ai"}
+    return {"status": "ok", "service": "htu-nextstep-ai", "embeddings": "ready" if meaning.ready else "off"}
 
 
 def _check_key(given: str) -> None:
@@ -66,12 +123,37 @@ def suggestions(
     me = next((p for p in people if p.id == str(profile_id)), None)
     if me is None:
         raise HTTPException(404, "Profile not found.")
-    direction, matches = suggest(me, people, limit)
+    embed = meaning.embedder if meaning.ready else None
+    direction, matches = suggest(me, people, limit, embed=embed)
+    if embed is not None:
+        meaning.save()       # vectors of profiles that changed since the last request
     db.save_suggestions(settings.database_url, me.id, matches)
     return {
         "profile_id": me.id,
         "direction": direction,
+        "method": "rules + TF-IDF + embeddings" if embed is not None else "rules + TF-IDF",
         "suggestions": [{"id": m.id, "score": m.score, "reasons": m.reasons} for m in matches],
         "compared": len(people) - 1,
+        "took_ms": round((time.perf_counter() - started) * 1000),
+    }
+
+
+@app.post("/search")
+def search(
+    q: str = Query(..., min_length=3, max_length=200),
+    limit: int = Query(20, ge=1, le=50),
+    x_service_key: str = Header(default=""),
+) -> dict:
+    """Smart search: the profiles closest in meaning to a sentence such as "people who built chatbots"."""
+    _check_key(x_service_key)
+    if not meaning.ready:
+        raise HTTPException(503, "Search by meaning is starting up. Please try again in a minute.")
+    started = time.perf_counter()
+    meaning.sync(db.load_people(settings.database_url))       # new or edited profiles get a vector first
+    vector = meaning.embedder([(None, q.strip().lower())])[0]
+    hits = db.search_by_meaning(settings.database_url, vector, limit, SEARCH_MIN_SIMILARITY)
+    return {
+        "query": q,
+        "results": [{"id": pid, "similarity": s} for pid, s in hits],
         "took_ms": round((time.perf_counter() - started) * 1000),
     }

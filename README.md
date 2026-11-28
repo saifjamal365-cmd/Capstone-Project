@@ -13,7 +13,7 @@ nextstep/
 │
 ├── backend/               BACK END — everything behind the website
 │   ├── supabase/            database: tables, security rules, sign-in settings, tests (PostgreSQL via Supabase)
-│   └── ai-service/          AI: Smart Mentor Suggestion Engine + Career insights (Python + FastAPI)
+│   └── ai-service/          AI: mentor suggestions, search by meaning, career insights (Python + FastAPI)
 │
 ├── data/                  DATA PIPELINE — one-time import of HTU alumni from LinkedIn (Python)
 └── docs/                  decisions and notes for the report
@@ -42,7 +42,7 @@ Each folder has its own `README.md` that explains what is inside.
 |---|---|---|---|
 | Front end | `frontend/` | Next.js 16, React 19, TypeScript, Tailwind CSS 4 | http://localhost:3000 |
 | Database (back end) | `backend/supabase/` | PostgreSQL, Supabase Auth, Realtime, Storage, Row Level Security | http://localhost:54321 (Studio: :54323) |
-| AI service (back end) | `backend/ai-service/` | Python 3.12, FastAPI, scikit-learn | http://127.0.0.1:8100/docs |
+| AI service (back end) | `backend/ai-service/` | Python 3.12, FastAPI, scikit-learn, fastembed | http://127.0.0.1:8100/docs |
 | Data pipeline | `data/` | Python scripts | run once, by hand |
 
 > **Note:** the website also has a thin server layer (files named `actions.ts`). It runs on the server, not in

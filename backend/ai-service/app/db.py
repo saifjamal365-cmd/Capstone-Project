@@ -70,6 +70,46 @@ def save_suggestions(dsn: str, profile_id: str, matches: list[Match]) -> None:
                 )
 
 
+def _vector(v) -> str:
+    return "[" + ",".join(f"{x:.6f}" for x in v) + "]"
+
+
+def load_embeddings(dsn: str) -> dict[str, tuple[str, "np.ndarray"]]:
+    """Saved vectors: {profile id: (text hash, vector)}."""
+    import numpy as np
+    with psycopg.connect(dsn, connect_timeout=5) as conn:
+        rows = conn.execute(
+            "select profile_id::text, text_hash, embedding::text from profile_embeddings where text_hash is not null"
+        ).fetchall()
+    return {pid: (h, np.array(json.loads(v), dtype=np.float32)) for pid, h, v in rows}
+
+
+def save_embeddings(dsn: str, rows: list[tuple[str, str, "np.ndarray"]]) -> None:
+    if not rows:
+        return
+    with psycopg.connect(dsn, connect_timeout=5) as conn, conn.transaction(), conn.cursor() as cur:
+        cur.executemany(
+            """insert into profile_embeddings (profile_id, embedding, text_hash, updated_at) values (%s, %s::vector, %s, now())
+               on conflict (profile_id) do update
+                 set embedding = excluded.embedding, text_hash = excluded.text_hash, updated_at = now()""",
+            [(pid, _vector(v), h) for pid, h, v in rows],
+        )
+
+
+def search_by_meaning(dsn: str, vector, limit: int, min_similarity: float) -> list[tuple[str, float]]:
+    """Active profiles closest in meaning to `vector` (pgvector cosine distance), most similar first."""
+    with psycopg.connect(dsn, connect_timeout=5) as conn:
+        rows = conn.execute(
+            """select e.profile_id::text, 1 - (e.embedding <=> %s::vector) as similarity
+                 from profile_embeddings e join profiles p on p.id = e.profile_id
+                where p.is_active
+                order by e.embedding <=> %s::vector
+                limit %s""",
+            (_vector(vector), _vector(vector), limit),
+        ).fetchall()
+    return [(pid, round(float(s), 3)) for pid, s in rows if s >= min_similarity]
+
+
 def save_insights(dsn: str, members: dict, admin: dict) -> None:
     """Keeps one members view (any member can read it) and one admin view (admins only) in career_insights."""
     sql = """insert into career_insights (audience, data, computed_at) values (%s, %s, now())
