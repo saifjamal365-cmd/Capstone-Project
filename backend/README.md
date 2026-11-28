@@ -55,15 +55,17 @@ To change the database, **add a new migration file**. Never edit one that has al
 
 ## ai-service/ — the AI
 
-The **Smart Mentor Suggestion Engine** (Capstone 1: "a simple profile-matching and ranking script").
+The **Smart Mentor Suggestion Engine** (Capstone 1: "a simple profile-matching and ranking script") and
+**Career insights** (Capstone 1: "useful information about student progress and job outcomes").
 
 ```
 ai-service/
 ├── app/
-│   ├── main.py        the API: /health and POST /suggestions/{profile_id}
+│   ├── main.py        the API: /health, POST /suggestions/{profile_id}, POST /insights/refresh
 │   ├── matching.py    the engine: point rules + TF-IDF text similarity (no database code, easy to test)
-│   └── db.py          reads profiles from the database, saves results in mentor_suggestions
-├── tests/             pytest: ranking, reasons, privacy, API key
+│   ├── insights.py    career insights: job fields, time to first job, top skills, internship to job
+│   └── db.py          reads profiles, saves results in mentor_suggestions and career_insights
+├── tests/             pytest: ranking, reasons, insights, privacy, API key
 ├── requirements.txt   Python packages
 └── .env.example       copy to .env: DATABASE_URL and SERVICE_KEY
 ```
@@ -91,5 +93,21 @@ python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
 .venv/Scripts/uvicorn app.main:app --port 8100 --reload   # → http://127.0.0.1:8100/docs
 .venv/Scripts/python -m pytest -q tests                    # engine tests
 ```
+
+### Career insights
+
+The admin presses **Refresh insights** (Admin → Career insights). The website server calls
+`POST /insights/refresh`; the service reads all active member profiles, works out the totals (`app/insights.py`)
+and saves two rows in `career_insights`: `members` (every member can read it, page `/insights`) and `admin`
+(admins only: adds outcomes by graduation year and data quality). The admin can download the totals as CSV.
+
+- **Job fields** come from job titles with keyword rules, checked in order ("Data Engineer" → Data & AI).
+- **Time to first job**: months from 1 July of the graduation year to the first full-time job (jobs that started
+  more than 6 months before graduation count as jobs while studying).
+- **Top skills** per field are ranked by how many people list them, keeping only skills with a lift of 1.2 or
+  more (lift = how many times more common the skill is in that field than across everyone).
+- **Privacy**: every number is about a group of 5 or more people; smaller groups are joined into "Other" or left
+  out. Company names are listed without counts, and only when 3 or more HTU people worked there. Restricted
+  profiles add only their stage, major and graduation year.
 
 The website needs the same secret: `AI_SERVICE_URL` and `AI_SERVICE_KEY` in `frontend/.env.local`.

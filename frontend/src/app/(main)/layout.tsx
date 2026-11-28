@@ -58,6 +58,7 @@ async function CountedNav() {
 const MENU: { href: string; label: string; icon: IconName; mobileOnly?: boolean }[] = [
   { href: "/profile/edit", label: "Edit profile", icon: "edit" },
   { href: "/progress", label: "My progress", icon: "trend" },
+  { href: "/insights", label: "Career insights", icon: "chart" },
   { href: "/mentors", label: "Mentors", icon: "compass", mobileOnly: true },
   { href: "/questions", label: "Q&A", icon: "help", mobileOnly: true },
   { href: "/events", label: "Events", icon: "calendar" },

@@ -97,3 +97,27 @@ export async function deleteProfile(profileId: string) {
   await supabase.from("profiles").delete().eq("id", profileId);
   refresh();
 }
+
+export type RefreshState = { ok?: string; error?: string };
+
+/** Career insights "Refresh": asks the AI service to work the totals out again from all member profiles. */
+export async function refreshInsights(): Promise<RefreshState> {
+  await requireAdmin();
+  const url = process.env.AI_SERVICE_URL;
+  const key = process.env.AI_SERVICE_KEY;
+  if (!url || !key) return { error: "The AI service is not set up (AI_SERVICE_URL and AI_SERVICE_KEY)." };
+  try {
+    const res = await fetch(`${url}/insights/refresh`, {
+      method: "POST",
+      headers: { "X-Service-Key": key },
+      signal: AbortSignal.timeout(30000),
+      cache: "no-store",
+    });
+    if (!res.ok) return { error: `The AI service answered with an error (${res.status}).` };
+    const body = (await res.json()) as { profiles: number; took_ms: number };
+    refresh();
+    return { ok: `Updated from ${body.profiles} profiles in ${(body.took_ms / 1000).toFixed(1)} s.` };
+  } catch {
+    return { error: "The AI service could not be reached. Is it running?" };
+  }
+}

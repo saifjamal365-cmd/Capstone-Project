@@ -1,0 +1,338 @@
+"""Career insights: what HTU people go on to do, worked out from the profiles (no database here, so it is easy to test).
+
+Questions answered (for members and the admin):
+  1. Job fields by major: where people from each major work now (Data & AI, Software, Cyber security...)
+     and the companies that hire them.
+  2. Time to first job: months from graduation to the first full-time job.
+  3. Top skills per job field: the skills most common in each field, and their "lift" (how many times more
+     common the skill is in that field than across everyone). Skills with a lift below 1.2 are left out.
+  4. Internship to job: how many people who finished an internship later got a job, and how many at the same company.
+For the admin only: outcomes by graduation year and a data quality summary.
+
+Privacy rules (checked by the tests):
+  * Every number shown is about a group of at least MIN_GROUP (5) people. Smaller groups are merged into
+    "Other" or left out, so no single person can be picked out.
+  * Company names are listed without counts, and only when at least MIN_COMPANY (3) HTU people worked there.
+  * Restricted profiles only add their basics (stage, major, graduation year), never their jobs or skills.
+  * Inactive profiles and admin accounts are left out.
+"""
+from __future__ import annotations
+
+import re
+from collections import Counter, defaultdict
+from dataclasses import dataclass
+from datetime import date
+from statistics import median
+
+from .matching import Experience, Person, public_view
+
+MIN_GROUP = 5            # smallest group any number is shown for
+MIN_COMPANY = 3          # HTU people needed before a company name is listed
+MIN_SKILL = 3            # people needed before a skill is listed in a field
+MIN_LIFT = 1.2           # a skill must be at least 1.2x more common in the field than overall to be listed
+GRADUATION_MONTH = 7     # HTU graduations are in the summer: a graduation year counts from 1 July
+STUDY_JOB_MONTHS = 6     # a job that started more than 6 months before graduation is a job while studying
+WORK = ("job", "internship", "apprenticeship")
+TRAINING = ("internship", "apprenticeship")
+OTHER = "Other fields"
+ALL = "All majors"
+
+# Job fields, checked in this order: the first match wins ("Data Engineer" is Data & AI, not Software).
+FIELDS: list[tuple[str, re.Pattern[str]]] = [(name, re.compile(rf"\b(?:{words})\b")) for name, words in [
+    ("Founders & startups", r"founder|co-?founder|co founder|ceo|cto|chief \w+ officer|entrepreneur"),
+    ("Teaching & research", r"teaching|teacher|lecturer|instructor|tutor|professor|demonstrator"),
+    ("Cyber security", r"security|cyber|cybersecurity|soc|penetration|pentest\w*|grc|forensics?|threat"),
+    ("Data & AI", r"data|database|machine learning|ml|ai|artificial intelligence|deep learning|analytics|bi|business intelligence|"
+                  r"nlp|computer vision|scientist|mlops|llm|generative|prompt"),
+    ("Software", r"software|developer|programmer|frontend|front[- ]end|backend|back[- ]end|full[- ]?stack|web|mobile|"
+                 r"android|ios|flutter|react|devops|qa|quality assurance|tester|testing|game|"
+                 r"\.net|java|python|node(?:\.js)?|php|sre"),
+    ("IT, networks & cloud", r"network\w*|it|information technology|cloud|infrastructure|system administrator|sysadmin|systems?|support|"
+                             r"help ?desk|technician|ict"),
+    ("Engineering & energy", r"engineer\w*|mep|bim|architect|energy|electrical|mechanical|industrial|renewable|solar|power|maintenance|"
+                             r"production|manufacturing|process|civil|hvac|automation|plc|scada|mechatronics|robotics"),
+    ("Teaching & research", r"research|researcher"),   # after the tech fields: an "AI researcher" is Data & AI
+    ("Business & management", r"business|marketing|sales|manager|management|product|operations?|hr|human resources|"
+                              r"recruit\w*|account\w*|finance|financial|consultant|consulting|coordinator|"
+                              r"officer|administrator|admin|specialist|executive|customer|account manager"),
+    ("Design & media", r"design\w*|ux|ui|graphic|content|media|creative|video|photograph\w*|animator|3d"),
+]]
+
+
+def job_field(title: str) -> str:
+    t = (title or "").lower()
+    for name, pattern in FIELDS:
+        if pattern.search(t):
+            return name
+    return OTHER
+
+
+# ---------- cleaning helpers ----------
+
+_HTU = re.compile(r"hussein technical university|^htu$|^htu\b(?! racing)")
+_COMPANY_NOISE = {"jordan", "ltd", "llc", "inc", "co", "company", "group", "plc", "the", "limited", "corp", "corporation"}
+
+
+def company_key(name: str | None) -> str | None:
+    """One key per company, so "Zain Jordan" and "Zain" (or "HTU" and "Al Hussein Technical University") are counted together."""
+    if not name or not name.strip():
+        return None
+    low = name.lower().strip()
+    if _HTU.search(low):
+        return "htu"
+    low = low.split("|")[0].split(" - ")[0]          # "RIFAD | رفاد" -> "rifad"
+    words = [w for w in re.findall(r"[a-z0-9&]+", low) if w not in _COMPANY_NOISE]
+    return " ".join(words) or low
+
+
+def _first_of_month(d: date) -> date:
+    return date(d.year, d.month, 1)
+
+
+def _months_between(a: date, b: date) -> int:
+    return (b.year - a.year) * 12 + (b.month - a.month)
+
+
+def graduation_date(p: Person) -> date | None:
+    return date(p.graduation_year, GRADUATION_MONTH, 1) if p.graduation_year else None
+
+
+def work(p: Person) -> list[Experience]:
+    return [e for e in p.experiences if e.type in WORK]
+
+
+def main_role(p: Person) -> Experience | None:
+    """The job or internship someone has now; if none, the one they had last."""
+    ws = work(p)
+    if not ws:
+        return None
+    current = [e for e in ws if e.end is None]
+    pool = current or ws
+    return max(pool, key=lambda e: (e.type == "job", e.start or date.min))
+
+
+def _share(k: int, n: int) -> float:
+    return round(k / n, 3) if n else 0.0
+
+
+@dataclass
+class _Names:
+    """Keeps the most common spelling of each company or skill for display."""
+    seen: dict[str, Counter]
+
+    def __init__(self) -> None:
+        self.seen = defaultdict(Counter)
+
+    def add(self, key: str, name: str) -> None:
+        self.seen[key][name.strip()] += 1
+
+    def __getitem__(self, key: str) -> str:
+        if key == "htu":
+            return "Al Hussein Technical University (HTU)"
+        return self.seen[key].most_common(1)[0][0]
+
+
+# ---------- the four insights ----------
+
+def _fields(people: list[Person]) -> dict:
+    """Which job fields people work in now (or last), counting each person once."""
+    roles = [r for r in (main_role(p) for p in people) if r]
+    counts = Counter(job_field(r.title) for r in roles)
+    shown = [(f, n) for f, n in counts.most_common() if f != OTHER and n >= MIN_GROUP]
+    other = len(roles) - sum(n for _, n in shown)
+    rows = [{"field": f, "n": n, "share": _share(n, len(roles))} for f, n in shown]
+    if other >= MIN_GROUP:
+        rows.append({"field": OTHER, "n": other, "share": _share(other, len(roles))})
+    return {"n": len(roles), "rows": rows} if len(roles) >= MIN_GROUP else {"n": len(roles), "rows": []}
+
+
+def _companies(people: list[Person], names: _Names) -> list[str]:
+    """Companies where at least MIN_COMPANY of these people had a job or internship. Names only, no counts."""
+    per_company: Counter = Counter()
+    for p in people:
+        keys = {company_key(e.company) for e in work(p)} - {None}
+        per_company.update(keys)
+    keys = [k for k, n in per_company.most_common() if n >= MIN_COMPANY]
+    return sorted((names[k] for k in keys), key=str.lower)
+
+
+def _time_to_job(graduates: list[Person], today: date) -> dict | None:
+    """Months from graduation to the first full-time job, for graduates who list one."""
+    months: list[int] = []
+    finished = 0
+    for p in graduates:
+        grad = graduation_date(p)
+        if not grad or grad > today:
+            continue
+        finished += 1
+        jobs = [e.start for e in p.experiences
+                if e.type == "job" and e.start and _months_between(_first_of_month(e.start), grad) <= STUDY_JOB_MONTHS]
+        if jobs:
+            months.append(max(0, _months_between(grad, _first_of_month(min(jobs)))))
+    if len(months) < MIN_GROUP:
+        return None
+    return {
+        "graduates": finished,                         # graduates whose graduation date has passed
+        "n": len(months),                              # of them, how many list a job after graduation
+        "median_months": median(months),
+        "by_graduation": _share(sum(m == 0 for m in months), len(months)),
+        "within_6": _share(sum(m <= 6 for m in months), len(months)),
+        "within_12": _share(sum(m <= 12 for m in months), len(months)),
+    }
+
+
+def _skills_by_field(people: list[Person], names: _Names) -> list[dict]:
+    """Top skills in each job field (people with listed skills only), with their share and lift."""
+    with_skills = [p for p in people if p.skills]
+    if len(with_skills) < MIN_GROUP:
+        return []
+    keys_of = {p.id: {s.lower().strip() for s in p.skills if s.strip()} for p in with_skills}
+    for p in with_skills:
+        for s in p.skills:
+            if s.strip():
+                names.add("skill:" + s.lower().strip(), s)
+    overall = Counter(k for ks in keys_of.values() for k in ks)
+    by_field: dict[str, list[Person]] = defaultdict(list)
+    for p in with_skills:
+        r = main_role(p)
+        if r:
+            by_field[job_field(r.title)].append(p)
+    out = []
+    for field, group in sorted(by_field.items(), key=lambda kv: -len(kv[1])):
+        if field == OTHER or len(group) < MIN_GROUP:
+            continue
+        here = Counter(k for p in group for k in keys_of[p.id])
+        lift = {k: (c / len(group)) / (overall[k] / len(with_skills)) for k, c in here.items()}
+        # most common first, but only skills that stand out in this field: "Teamwork" is everywhere, so it says nothing
+        top = [(k, c) for k, c in here.most_common() if c >= MIN_SKILL and lift[k] >= MIN_LIFT][:8]
+        if not top:
+            continue
+        out.append({
+            "field": field,
+            "n": len(group),
+            "skills": [{"skill": names["skill:" + k], "share": _share(c, len(group)), "lift": round(lift[k], 2)} for k, c in top],
+        })
+    return out
+
+
+def _internship_to_job(people: list[Person]) -> dict | None:
+    """Of the people who finished an internship, how many later started a job, and how many at the same company."""
+    finished = got_job = same_company = 0
+    for p in people:
+        trainings = [e for e in p.experiences if e.type in TRAINING and e.end and e.start]
+        if not trainings:
+            continue
+        finished += 1
+        first = min(e.start for e in trainings)
+        jobs = [e for e in p.experiences if e.type == "job" and e.start and e.start >= first]
+        if jobs:
+            got_job += 1
+            where = {(company_key(e.company), e.start) for e in trainings}
+            if any(company_key(j.company) and any(company_key(j.company) == k and j.start >= s for k, s in where) for j in jobs):
+                same_company += 1
+    if finished < MIN_GROUP:
+        return None
+    result = {"interns": finished, "got_job": _share(got_job, finished)}
+    # the same-company share is shown only if it rests on enough people
+    result["same_company"] = _share(same_company, finished) if same_company >= MIN_GROUP else None
+    return result
+
+
+# ---------- admin only ----------
+
+def _outcomes_by_year(graduates: list[Person], today: date) -> list[dict]:
+    """For each graduation year: how many have a job now, had one before, had only internships, or list nothing."""
+    by_year: dict[int, list[Person]] = defaultdict(list)
+    for p in graduates:
+        if p.graduation_year and graduation_date(p) <= today:
+            by_year[p.graduation_year].append(p)
+
+    def row(label: str, group: list[Person]) -> dict:
+        c = Counter()
+        for p in group:
+            jobs = [e for e in p.experiences if e.type == "job"]
+            if any(e.end is None for e in jobs):
+                c["current_job"] += 1
+            elif jobs:
+                c["past_job"] += 1
+            elif any(e.type in TRAINING for e in p.experiences):
+                c["internship_only"] += 1
+            else:
+                c["none_listed"] += 1
+        return {"year": label, "n": len(group), **{k: c[k] for k in ("current_job", "past_job", "internship_only", "none_listed")}}
+
+    rows, small = [], []
+    for year in sorted(by_year):
+        if len(by_year[year]) >= MIN_GROUP:
+            rows.append(row(str(year), by_year[year]))
+        else:
+            small += by_year[year]                     # too few to show alone: merged below
+    if len(small) >= MIN_GROUP:
+        rows.append(row("Other years", small))
+    return rows
+
+
+def _quality(everyone: list[Person], used: list[Person]) -> dict:
+    exps = [e for p in used for e in work(p)]
+    return {
+        "profiles": len(everyone),
+        "graduates": sum(p.stage == "graduate" for p in everyone),
+        "with_major": sum(bool(p.major) for p in everyone),
+        "with_graduation_year": sum(bool(p.graduation_year) for p in everyone),
+        "with_skills": sum(bool(p.skills) for p in used),
+        "with_work": sum(bool(work(p)) for p in used),
+        "restricted": sum(p.restricted for p in everyone),
+        "joined": sum(p.joined for p in everyone),
+        "work_entries": len(exps),
+        "work_with_start": sum(bool(e.start) for e in exps),
+        "titles_with_field": sum(job_field(e.title) != OTHER for e in exps),
+    }
+
+
+# ---------- putting it together ----------
+
+def _block(people: list[Person], today: date, names: _Names) -> dict:
+    graduates = [p for p in people if p.stage == "graduate"]
+    return {
+        "people": len(people),
+        "graduates": len(graduates),
+        "fields": _fields(graduates),
+        "companies": _companies(people, names),
+        "time_to_job": _time_to_job(graduates, today),
+        "internship_to_job": _internship_to_job(people),
+    }
+
+
+def build(everyone: list[Person], today: date | None = None) -> tuple[dict, dict]:
+    """Returns (members_view, admin_view). The admin view is the members view plus two admin-only sections."""
+    today = today or date.today()
+    used = [public_view(p) for p in everyone]          # restricted profiles keep only their basics
+    names = _Names()
+    for p in used:
+        for e in work(p):
+            k = company_key(e.company)
+            if k:
+                names.add(k, e.company or "")
+
+    majors = Counter(p.major for p in used if p.major)
+    by_major = {}
+    for major, n in sorted(majors.items(), key=lambda kv: (-kv[1], kv[0])):
+        group = [p for p in used if p.major == major]
+        if sum(p.stage == "graduate" for p in group) >= MIN_GROUP:
+            by_major[major] = _block(group, today, names)
+
+    members = {
+        "version": 1,
+        "computed_at": today.isoformat(),
+        "min_group": MIN_GROUP,
+        "min_company": MIN_COMPANY,
+        "all": _block(used, today, names),
+        "by_major": by_major,
+        "skills_by_field": _skills_by_field(used, names),
+    }
+    admin = {
+        **members,
+        "outcomes_by_year": _outcomes_by_year([p for p in used if p.stage == "graduate"], today),
+        "quality": _quality(everyone, used),
+    }
+    return members, admin

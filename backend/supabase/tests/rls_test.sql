@@ -204,6 +204,32 @@ do $$ begin
   if (select count(*) from post_attachments) <> 3 then raise exception 'FAIL: attachments wrong (other member deleted, or limit broken)'; end if;
 end $$;
 
+-- Career insights: members read the members view only; admins read both; nobody writes from the website.
+insert into career_insights (audience, data) values ('members', '{"v": 1}'), ('admin', '{"v": 1, "quality": {}}');
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000c';
+do $$ begin
+  if (select count(*) from career_insights) <> 1 then raise exception 'FAIL: member does not see exactly the members view'; end if;
+  if exists (select 1 from career_insights where audience = 'admin') then raise exception 'FAIL: member reads admin insights'; end if;
+end $$;
+do $$ begin
+  update career_insights set data = '{"fake": true}' where audience = 'members';
+  raise exception 'FAIL: member changed insights';
+exception when insufficient_privilege then null; end $$;
+do $$ begin
+  insert into career_insights (audience, data) values ('admin', '{}');
+  raise exception 'FAIL: member wrote insights';
+exception when insufficient_privilege then null; end $$;
+reset role;
+update profiles set role = 'admin' where id = '10000000-0000-0000-0000-00000000000b';
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000b';
+do $$ begin
+  if (select count(*) from career_insights) <> 2 then raise exception 'FAIL: admin cannot read admin insights'; end if;
+end $$;
+reset role;
+update profiles set role = 'member' where id = '10000000-0000-0000-0000-00000000000b';
+
 -- Deleting an account: an admin cannot delete themself; a member's profile, sign-in and chats all go.
 update profiles set role = 'admin' where id = '10000000-0000-0000-0000-00000000000b';
 set role authenticated;

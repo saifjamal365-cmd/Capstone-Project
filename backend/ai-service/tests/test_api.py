@@ -42,6 +42,17 @@ def test_suggestions_are_returned_and_saved(monkeypatch):
     assert SID in saved
 
 
+def test_insights_refresh_needs_the_key_and_saves_both_views(monkeypatch):
+    setup(monkeypatch)
+    saved = {}
+    monkeypatch.setattr(main.db, "load_members", lambda dsn: PEOPLE)
+    monkeypatch.setattr(main.db, "save_insights", lambda dsn, m, a: saved.update(members=m, admin=a))
+    assert client.post("/insights/refresh").status_code == 401
+    r = client.post("/insights/refresh", headers={"X-Service-Key": "secret"})
+    assert r.status_code == 200 and r.json()["profiles"] == len(PEOPLE)
+    assert "quality" in saved["admin"] and "quality" not in saved["members"]
+
+
 def test_unknown_profile_and_bad_id(monkeypatch):
     setup(monkeypatch)
     assert client.post("/suggestions/00000000-0000-0000-0000-0000000000ff", headers={"X-Service-Key": "secret"}).status_code == 404

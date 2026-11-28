@@ -29,9 +29,21 @@ def _date(v):
     return date.fromisoformat(v) if v else None
 
 
+# Career insights count members only (admin accounts are staff, not HTU outcomes).
+MEMBERS_SQL = PEOPLE_SQL + "   and p.role = 'member'\n"
+
+
 def load_people(dsn: str) -> list[Person]:
+    return _load(dsn, PEOPLE_SQL)
+
+
+def load_members(dsn: str) -> list[Person]:
+    return _load(dsn, MEMBERS_SQL)
+
+
+def _load(dsn: str, sql: str) -> list[Person]:
     with psycopg.connect(dsn, connect_timeout=5) as conn:
-        rows = conn.execute(PEOPLE_SQL).fetchall()
+        rows = conn.execute(sql).fetchall()
     people = []
     for r in rows:
         exps = r[14] if isinstance(r[14], list) else json.loads(r[14] or "[]")
@@ -56,3 +68,12 @@ def save_suggestions(dsn: str, profile_id: str, matches: list[Match]) -> None:
                     "insert into mentor_suggestions (profile_id, suggested_profile_id, score, reasons) values (%s, %s, %s, %s)",
                     [(profile_id, m.id, m.score, json.dumps(m.reasons)) for m in matches],
                 )
+
+
+def save_insights(dsn: str, members: dict, admin: dict) -> None:
+    """Keeps one members view (any member can read it) and one admin view (admins only) in career_insights."""
+    sql = """insert into career_insights (audience, data, computed_at) values (%s, %s, now())
+             on conflict (audience) do update set data = excluded.data, computed_at = excluded.computed_at"""
+    with psycopg.connect(dsn, connect_timeout=5) as conn, conn.transaction():
+        conn.execute(sql, ("members", json.dumps(members)))
+        conn.execute(sql, ("admin", json.dumps(admin)))

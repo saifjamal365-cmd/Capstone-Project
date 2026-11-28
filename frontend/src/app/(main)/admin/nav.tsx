@@ -8,6 +8,7 @@ export function AdminNav({ review, reports }: { review: number; reports: number 
   const path = usePathname();
   const links: [string, string, IconName, number?][] = [
     ["/admin", "Overview", "chart"],
+    ["/admin/insights", "Career insights", "trend"],
     ["/admin/verification", "Verification", "shield", review],
     ["/admin/reports", "Reports", "flag", reports],
     ["/admin/users", "Members", "people"],

@@ -128,9 +128,142 @@ export function SplitBar({ parts }: { parts: { label: string; value: number; bar
   );
 }
 
-export function StatTile({ label, value, hint, tone }: { label: string; value: number; hint?: string; tone?: "alert" }) {
+/** Horizontal bars for shares of a group (0–1), on a fixed 0–100% scale so groups can be compared. */
+export function PercentList({
+  data,
+  barClass = "bg-chart-student",
+  label,
+}: {
+  data: { label: string; share: number; extra?: React.ReactNode }[];
+  barClass?: string;
+  label: string;
+}) {
   return (
-    <div className={`card p-4 ${tone === "alert" && value > 0 ? "border-l-4 border-l-brand" : ""}`}>
+    <figure>
+      <ul className="space-y-2">
+        {data.map((d) => (
+          <li key={d.label} className="text-sm">
+            <div className="flex justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate">{d.label}</span>
+                {d.extra}
+              </span>
+              <span className="font-semibold text-heading tabular-nums">{Math.round(d.share * 100)}%</span>
+            </div>
+            <div className="mt-0.5 h-2.5 bg-chart-grid/60">
+              <div
+                className={`h-2.5 rounded-r-[4px] ${barClass}`}
+                style={{ width: `${d.share * 100}%`, minWidth: d.share ? 2 : 0 }}
+                title={`${d.label}: ${Math.round(d.share * 100)}%`}
+              />
+            </div>
+          </li>
+        ))}
+      </ul>
+      <details className="mt-2 text-xs">
+        <summary className="cursor-pointer text-muted hover:text-heading">Show as table</summary>
+        <table className="mt-2 w-full text-left">
+          <thead>
+            <tr className="border-b border-line text-muted">
+              <th className="py-1 font-semibold">{label}</th>
+              <th className="py-1 text-right font-semibold">Share</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((d) => (
+              <tr key={d.label} className="border-b border-line/60">
+                <td className="py-1">{d.label}</td>
+                <td className="py-1 text-right tabular-nums">{Math.round(d.share * 100)}%</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </figure>
+  );
+}
+
+/** One 100% stacked bar per row (e.g. outcomes per graduation year), one legend, hover titles and a table view. */
+export function StackedRows({
+  rows,
+  parts,
+  label,
+}: {
+  rows: { label: string; values: number[] }[];
+  parts: { label: string; barClass: string }[];
+  label: string;
+}) {
+  return (
+    <figure>
+      <ul className="mb-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+        {parts.map((p) => (
+          <li key={p.label} className="flex items-center gap-1.5">
+            <span className={`size-3 rounded-[2px] ${p.barClass}`} aria-hidden="true" />
+            {p.label}
+          </li>
+        ))}
+      </ul>
+      <ul className="space-y-2">
+        {rows.map((r) => {
+          const total = r.values.reduce((a, b) => a + b, 0) || 1;
+          return (
+            <li key={r.label} className="grid grid-cols-[6.5rem_1fr_2.5rem] items-center gap-2 text-sm">
+              <span className="truncate">{r.label}</span>
+              <div
+                className="flex h-5 gap-0.5 overflow-hidden rounded-[4px]"
+                role="img"
+                aria-label={`${r.label}: ${parts.map((p, i) => `${p.label} ${r.values[i]}`).join(", ")}`}
+              >
+                {parts.map((p, i) =>
+                  r.values[i] ? (
+                    <div
+                      key={p.label}
+                      className={`${p.barClass} hover:opacity-80`}
+                      style={{ width: `${(r.values[i]! / total) * 100}%` }}
+                      title={`${r.label}, ${p.label}: ${r.values[i]} (${Math.round((r.values[i]! / total) * 100)}%)`}
+                    />
+                  ) : null,
+                )}
+              </div>
+              <span className="text-right text-xs text-muted tabular-nums">{total}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <details className="mt-2 text-xs">
+        <summary className="cursor-pointer text-muted hover:text-heading">Show as table</summary>
+        <table className="mt-2 w-full text-left">
+          <thead>
+            <tr className="border-b border-line text-muted">
+              <th className="py-1 font-semibold">{label}</th>
+              {parts.map((p) => (
+                <th key={p.label} className="py-1 text-right font-semibold">
+                  {p.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.label} className="border-b border-line/60">
+                <td className="py-1">{r.label}</td>
+                {r.values.map((v, i) => (
+                  <td key={parts[i]!.label} className="py-1 text-right tabular-nums">
+                    {v}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </figure>
+  );
+}
+
+export function StatTile({ label, value, hint, tone }: { label: string; value: number | string; hint?: string; tone?: "alert" }) {
+  return (
+    <div className={`card p-4 ${tone === "alert" && typeof value === "number" && value > 0 ? "border-l-4 border-l-brand" : ""}`}>
       <p className="text-xs font-semibold text-muted uppercase">{label}</p>
       <p className="mt-1 text-3xl font-bold text-heading tabular-nums">{value.toLocaleString()}</p>
       {hint && <p className="text-xs text-muted">{hint}</p>}
