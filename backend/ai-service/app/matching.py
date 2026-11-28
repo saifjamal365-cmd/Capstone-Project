@@ -180,7 +180,9 @@ def _shared_skills(me: Person, other: Person) -> list[str]:
 def _role_match(me: Person, role_text: str) -> bool:
     """A whole target role ("data scientist") or 2+ meaningful words from the career goal."""
     role_text = role_text.lower()
-    if any(t.lower().strip() and t.lower().strip() in role_text for t in me.target_roles):
+    # "Data Scientist / AI Engineer" (a Path to your goal role) counts as two roles
+    phrases = [a.strip() for t in me.target_roles for a in t.lower().split("/")]
+    if any(a and a in role_text for a in phrases):
         return True
     words = {w for w in re.split(r"[^a-z0-9+#]+", (me.career_goal or "").lower()) if len(w) > 2 and w not in GOAL_STOP}
     hits = [w for w in words if re.search(rf"\b{re.escape(w)}\b", role_text)]

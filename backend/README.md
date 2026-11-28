@@ -108,6 +108,10 @@ and saves two rows in `career_insights`: `members` (every member can read it, pa
   more than 6 months before graduation count as jobs while studying).
 - **Top skills** per field are ranked by how many people list them, keeping only skills with a lift of 1.2 or
   more (lift = how many times more common the skill is in that field than across everyone).
+- **Path to your goal** (page `/path`): 13 target roles group similar job titles ("Data Scientist / AI Engineer").
+  For each role with 5+ HTU people the service saves their most common skills (soft skills such as teamwork left
+  out). The website compares them with the member's own skills, lets them add a skill or save the role as their
+  goal, and lists up to 3 open-profile graduates or interns in that role who have each missing skill.
 - **Privacy**: every number is about a group of 5 or more people; smaller groups are joined into "Other" or left
   out. Company names (jobs and internships apart) are listed without counts, most common first. Restricted
   profiles add only their stage, major and graduation year.

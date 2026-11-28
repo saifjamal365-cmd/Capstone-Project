@@ -208,3 +208,37 @@ def test_members_view_has_no_admin_sections():
 def test_empty_data_does_not_crash():
     members, admin = build([], TODAY)
     assert members["all"]["fields"]["rows"] == [] and members["by_major"] == {} and admin["outcomes_by_year"] == []
+
+
+# ---------- Path to your goal ----------
+
+def test_job_titles_map_to_target_roles():
+    from app.insights import role_of
+    assert role_of("Data Scientist") == ["data-scientist"]
+    assert "data-scientist" in role_of("AI Engineer") and "data-analyst" in role_of("Business Intelligence Analyst")
+    assert role_of("SOC Analyst") == ["cybersecurity"]
+    assert role_of("Full Stack Developer") == ["software-engineer"]
+    assert role_of("Barista") == []
+
+
+def test_role_skills_with_the_gap_rules():
+    people = []
+    for i in range(6):   # 6 data scientists: all Python + SQL + Teamwork, 4 with PyTorch
+        people.append(grad(i, DS, 2024, "Data Scientist", f"Co {i}", date(2024, 9, 1),
+                           skills=["Python", "SQL", "Teamwork"] + (["PyTorch"] if i < 4 else [])))
+    for i in range(10, 16):   # 6 developers: all Python + Teamwork + React
+        people.append(grad(i, DS, 2024, "Software Developer", f"Dev {i}", date(2024, 9, 1), skills=["Python", "Teamwork", "React"]))
+    roles = {r["id"]: r for r in build(people, TODAY)[0]["roles"]}
+    ds = roles["data-scientist"]
+    names = [s["skill"] for s in ds["skills"]]
+    assert ds["n"] == 6 and names[:2] == ["Python", "SQL"] and "PyTorch" in names
+    assert "Teamwork" not in names                      # soft skills are left out of the gap
+    assert next(s for s in ds["skills"] if s["skill"] == "Python")["lift"] == 1.0   # kept: 100% of the role list it
+    assert roles["cybersecurity"]["n"] is None and roles["cybersecurity"]["skills"] == []   # nobody: not enough data
+    assert all(r["pattern"] for r in roles.values())   # the website reuses the same patterns
+
+
+def test_small_roles_show_no_count():
+    people = [grad(i, DS, 2024, "Data Engineer", "X", date(2024, 9, 1), skills=["SQL", "Spark", "Airflow"]) for i in range(4)]
+    de = next(r for r in build(people, TODAY)[0]["roles"] if r["id"] == "data-engineer")
+    assert de["n"] is None and de["skills"] == []      # 4 people: not even the count is shown

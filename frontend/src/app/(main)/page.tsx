@@ -94,6 +94,7 @@ function MyCard({ me }: { me: MyProfile }) {
           [
             ["/mentors", "Mentoring", "compass"],
             ["/progress", "My progress", "trend"],
+            ["/path", "Path to your goal", "rocket"],
             ["/insights", "Career insights", "chart"],
             ["/events", "Events", "calendar"],
             ["/resources", "Resources", "book"],

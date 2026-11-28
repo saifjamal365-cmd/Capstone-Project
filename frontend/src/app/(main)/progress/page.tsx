@@ -54,7 +54,16 @@ async function Progress({ searchParams }: { searchParams: PageProps<"/progress">
 
   return (
     <>
-      <PageHeader icon="trend" title="My progress" subtitle="Your journey from first year to your career, in one place." />
+      <PageHeader
+        icon="trend"
+        title="My progress"
+        subtitle="Your journey from first year to your career, in one place."
+        action={
+          <Link href="/path" className="btn-outline">
+            <Icon name="rocket" size={16} /> Path to your goal
+          </Link>
+        }
+      />
 
       <StagePath stage={p.stage} />
 

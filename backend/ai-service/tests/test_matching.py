@@ -118,3 +118,8 @@ def test_two_word_terms_stay_inside_one_skill_or_title():
     assert "statistics tableau" not in terms          # two different skills
     assert "analyst zain" not in terms                # "at" stood between them
     assert "scientist machine" not in terms           # two parts of a headline
+
+
+def test_path_to_goal_role_names_still_match_the_mentor_rule():
+    s = Person(**{**student.__dict__, "target_roles": ["Data Scientist / AI Engineer"], "career_goal": None})
+    assert suggest_mentors(s, PEOPLE, today=TODAY)[0].reasons[0] == "Works in the role you are aiming for"

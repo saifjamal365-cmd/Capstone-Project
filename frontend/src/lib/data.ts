@@ -136,7 +136,8 @@ export async function getMentorSuggestions(me: MyProfile, limit = 12): Promise<M
   const supabase = await createClient();
   const mySkills = new Set((await getMySkills(me.id)).map((s) => s.toLowerCase()));
   // a match needs a whole target role ("data scientist") or 2+ meaningful words from the goal
-  const targetPhrases = me.target_roles.map((r) => r.toLowerCase().trim()).filter(Boolean);
+  // "Data Scientist / AI Engineer" (a Path to your goal role) counts as two phrases
+  const targetPhrases = me.target_roles.flatMap((r) => r.toLowerCase().split("/")).map((r) => r.trim()).filter(Boolean);
   const STOP = new Set(["become", "want", "work", "working", "with", "the", "and", "for", "job", "role", "career", "company", "field"]);
   const goalWords = [
     ...new Set((me.career_goal ?? "").toLowerCase().split(/[^a-z0-9+#]+/).filter((w) => w.length > 2 && !STOP.has(w))),

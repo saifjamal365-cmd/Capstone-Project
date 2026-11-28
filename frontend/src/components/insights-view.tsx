@@ -1,4 +1,5 @@
 // The Career insights sections shared by the member page (/insights) and the admin page (/admin/insights).
+import Link from "next/link";
 import { BarList, PercentList, StatTile } from "@/components/charts";
 import { CompanyList } from "@/components/company-list";
 import { Icon } from "@/components/icons";
@@ -187,6 +188,14 @@ function Skills({ data, mySkills }: { data: MembersInsights; mySkills?: Set<stri
       <p className="mb-4 text-xs text-muted">
         Across all majors. The bar shows how many people in the field list the skill; “×” shows how many times more common it is
         in that field than across everyone.{mySkills ? " Skills you already have are ticked." : ""}
+        {mySkills && (
+          <>
+            {" "}
+            <Link href="/path" className="font-semibold text-brand hover:underline">
+              Compare your skills with one job in Path to your goal →
+            </Link>
+          </>
+        )}
       </p>
       {data.skills_by_field.length ? (
         <div className="grid gap-5 md:grid-cols-2">

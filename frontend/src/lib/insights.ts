@@ -22,6 +22,14 @@ export type InsightBlock = {
   internship_to_job: InternshipToJob | null;
 };
 export type FieldSkills = { field: string; n: number; skills: { skill: string; share: number; lift: number }[] };
+/** Path to your goal: one target role, its regex (same as the AI service) and its most common skills. */
+export type GoalRole = {
+  id: string;
+  name: string;
+  pattern: string;
+  n: number | null; // null = fewer than 5 HTU people, so nothing is shown
+  skills: { skill: string; share: number; lift: number }[];
+};
 export type MembersInsights = {
   version: number;
   computed_at: string;
@@ -29,7 +37,27 @@ export type MembersInsights = {
   all: InsightBlock;
   by_major: Record<string, InsightBlock>;
   skills_by_field: FieldSkills[];
+  roles?: GoalRole[]; // missing in results saved before Path to your goal existed
 };
+
+/** Lower-case keys for one skill, so "Artificial Intelligence (AI)" also matches "AI" and "Artificial Intelligence". */
+export function skillKeys(name: string): string[] {
+  const low = name.toLowerCase().trim();
+  const inner = low.match(/\(([^)]+)\)/)?.[1]?.trim();
+  const outer = low.replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+  return [...new Set([low, outer, inner].filter((k): k is string => !!k))];
+}
+
+/** The role a member is aiming for: the one asked for, else one matching their target roles or career goal. */
+export function pickRole(roles: GoalRole[], wanted: string | undefined, targets: string[], goal: string | null): GoalRole | null {
+  const byId = roles.find((r) => r.id === wanted);
+  if (byId) return byId;
+  for (const t of targets) {
+    const hit = roles.find((r) => r.name.toLowerCase() === t.toLowerCase().trim()) ?? roles.find((r) => new RegExp(r.pattern, "i").test(t));
+    if (hit) return hit;
+  }
+  return goal ? (roles.find((r) => new RegExp(r.pattern, "i").test(goal)) ?? null) : null;
+}
 export type YearOutcome = {
   year: string;
   n: number;
@@ -103,6 +131,11 @@ export function insightRows(d: AdminInsights): string[][] {
     for (const k of ["n", "current_job", "past_job", "internship_only", "none_listed"] as const) {
       rows.push(["outcomes by graduation year", y.year, k, String(y[k])]);
     }
+  }
+  for (const r of d.roles ?? []) {
+    if (r.n === null) continue;
+    rows.push(["path to your goal", r.name, "people", String(r.n)]);
+    for (const s of r.skills) rows.push(["path to your goal", r.name, s.skill, `${s.share} (lift ${s.lift})`]);
   }
   for (const [k, v] of Object.entries(d.quality)) rows.push(["data quality", "all", k, String(v)]);
   return rows;

@@ -7,6 +7,8 @@ Questions answered (for members and the admin):
   3. Top skills per job field: the skills most common in each field, and their "lift" (how many times more
      common the skill is in that field than across everyone). Skills with a lift below 1.2 are left out.
   4. Internship to job: how many people who finished an internship later got a job, and how many at the same company.
+  5. Path to your goal: for 13 target roles, the skills most common among HTU people who work(ed) in that role.
+     The website compares them with a student's own skills (the skill gap).
 For the admin only: outcomes by graduation year and a data quality summary.
 
 Privacy rules (checked by the tests):
@@ -203,10 +205,6 @@ def _skills_by_field(people: list[Person], names: _Names) -> list[dict]:
     if len(with_skills) < MIN_GROUP:
         return []
     keys_of = {p.id: {s.lower().strip() for s in p.skills if s.strip()} for p in with_skills}
-    for p in with_skills:
-        for s in p.skills:
-            if s.strip():
-                names.add("skill:" + s.lower().strip(), s)
     overall = Counter(k for ks in keys_of.values() for k in ks)
     by_field: dict[str, list[Person]] = defaultdict(list)
     for p in with_skills:
@@ -228,6 +226,71 @@ def _skills_by_field(people: list[Person], names: _Names) -> list[dict]:
             "n": len(group),
             "skills": [{"skill": names["skill:" + k], "share": _share(c, len(group)), "lift": round(lift[k], 2)} for k, c in top],
         })
+    return out
+
+
+# ---------- Path to your goal: the skills of HTU people in each target role ----------
+
+# Target roles a student can pick. Exact job titles are too rare (almost none have 5 HTU people), so similar
+# titles are grouped. The patterns are also used by the website (JavaScript), so they use plain regex only.
+ROLES: list[tuple[str, str, str]] = [
+    ("data-scientist", "Data Scientist / AI Engineer",
+     r"data scien|machine learning|\bml\b|\bai\b|artificial intelligence|deep learning|computer vision|\bnlp\b|\bllm"),
+    ("data-analyst", "Data Analyst / BI", r"data analy|\bbi\b|business intelligence|analytics|reporting analyst"),
+    ("data-engineer", "Data Engineer", r"data engineer|\betl\b|big data|database"),
+    ("software-engineer", "Software Engineer / Developer",
+     r"software|developer|full ?stack|front ?end|back ?end|\bweb\b|mobile|programmer|\.net\b|\bjava\b"),
+    ("cybersecurity", "Cybersecurity Specialist", r"secur|cyber|\bsoc\b|penetration|pentest|\bgrc\b|forensic"),
+    ("network-it-cloud", "Network / IT / Cloud Engineer",
+     r"network|\bit\b|information technology|infrastructure|cloud|system admin|technical support|help ?desk|devops"),
+    ("energy-engineer", "Energy / Renewable Engineer", r"energy|renewable|solar|\bpower\b|electrical"),
+    ("industrial-engineer", "Industrial / Mechanical Engineer",
+     r"industrial|mechanical|production|manufacturing|maintenance|quality|process engineer|mechatronic"),
+    ("project-manager", "Project / Product Manager", r"project manag|product manag|product owner|program manag|scrum|\bpmo\b"),
+    ("business", "Business / Marketing / Sales", r"business develop|marketing|sales|account manag|customer success"),
+    ("founder", "Founder / Entrepreneur", r"founder|\bceo\b|entrepreneur"),
+    ("teaching-research", "Teaching / Research", r"teaching|lecturer|instructor|research"),
+    ("designer", "UI/UX / Designer", r"\bux\b|\bui\b|graphic|product design|visual design|designer"),
+]
+_ROLE_RE = {rid: re.compile(pat, re.I) for rid, _, pat in ROLES}
+
+# Skills everyone lists; they say nothing about one role, so the skill gap leaves them out.
+SOFT_SKILLS = {
+    "teamwork", "team work", "communication", "communication skills", "problem solving", "leadership",
+    "time management", "critical thinking", "adaptability", "public speaking", "presentation skills", "presentations",
+    "english", "arabic", "microsoft office", "ms office", "collaboration", "management", "organization skills",
+    "creativity", "teamwork & collaboration", "interpersonal skills", "team leadership", "self-motivation",
+}
+ROLE_SKILL_SHARE = 0.4    # a skill that 40%+ of the role list is kept even if it is common everywhere (e.g. Python)
+
+
+def role_of(title: str) -> list[str]:
+    """Every target role a job title belongs to ("Data Scientist and AI Engineer" -> data-scientist)."""
+    return [rid for rid, rx in _ROLE_RE.items() if rx.search(title or "")]
+
+
+def _roles(people: list[Person], names: _Names) -> list[dict]:
+    """For each target role: how many HTU people had a job or internship in it, and their most common skills."""
+    with_skills = [p for p in people if p.skills]
+    keys_of = {p.id: {s.lower().strip() for s in p.skills if s.strip()} for p in with_skills}
+    overall = Counter(k for ks in keys_of.values() for k in ks)
+    members: dict[str, list[Person]] = defaultdict(list)
+    for p in people:
+        for rid in {r for e in work(p) for r in role_of(e.title)}:
+            members[rid].append(p)
+    out = []
+    for rid, name, pattern in ROLES:
+        group = [p for p in members[rid] if p.skills]
+        role = {"id": rid, "name": name, "pattern": pattern, "n": None, "skills": []}
+        if len(group) >= MIN_GROUP:
+            here = Counter(k for p in group for k in keys_of[p.id])
+            lift = {k: (c / len(group)) / (overall[k] / len(with_skills)) for k, c in here.items()}
+            top = [(k, c) for k, c in here.most_common()
+                   if c >= MIN_SKILL and k not in SOFT_SKILLS and (lift[k] >= MIN_LIFT or c / len(group) >= ROLE_SKILL_SHARE)][:12]
+            role["n"] = len(group)
+            role["skills"] = [{"skill": names["skill:" + k], "share": _share(c, len(group)), "lift": round(lift[k], 2)}
+                              for k, c in top]
+        out.append(role)
     return out
 
 
@@ -334,6 +397,9 @@ def build(everyone: list[Person], today: date | None = None) -> tuple[dict, dict
             k = company_key(e.company)
             if k:
                 names.add(k, e.company or "")
+        for s in p.skills:
+            if s.strip():
+                names.add("skill:" + s.lower().strip(), s)
 
     majors = Counter(p.major for p in used if p.major)
     by_major = {}
@@ -349,6 +415,7 @@ def build(everyone: list[Person], today: date | None = None) -> tuple[dict, dict
         "all": _block(used, today, names),
         "by_major": by_major,
         "skills_by_field": _skills_by_field(used, names),
+        "roles": _roles(used, names),               # Path to your goal
     }
     admin = {
         **members,
