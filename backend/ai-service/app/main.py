@@ -4,6 +4,7 @@ The website server calls the service with the shared service key (only the websi
 cannot ask for someone else's suggestions):
   POST /suggestions/{profile_id}   ranks mentors (app/matching.py), saves them in mentor_suggestions
   POST /search?q=...               people closest in meaning to a sentence (embeddings + pgvector)
+  POST /questions/similar          Q&A questions already asked that mean the same as a new one (app/questions.py)
   POST /insights/refresh           works out the career insights (app/insights.py), saves them in career_insights
 
 Embeddings (app/embeddings.py): when the service starts, a background thread loads the model and makes sure every
@@ -21,12 +22,14 @@ from pathlib import Path
 from uuid import UUID
 
 from fastapi import FastAPI, Header, HTTPException, Query
+from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from . import db
 from .embeddings import CachedEmbedder
 from .insights import build as build_insights
 from .matching import Person, public_view, suggest, text_of
+from .questions import question_text, similar as similar_questions
 
 log = logging.getLogger("uvicorn.error")
 SEARCH_MIN_SIMILARITY = 0.25   # below this a profile has nothing to do with the sentence
@@ -155,5 +158,29 @@ def search(
     return {
         "query": q,
         "results": [{"id": pid, "similarity": s} for pid, s in hits],
+        "took_ms": round((time.perf_counter() - started) * 1000),
+    }
+
+
+class SimilarRequest(BaseModel):
+    title: str = Field(min_length=10, max_length=200)
+    body: str | None = Field(default=None, max_length=4000)
+    exclude: UUID | None = None          # the question being viewed, so it does not match itself
+    limit: int = Field(5, ge=1, le=10)
+
+
+@app.post("/questions/similar")
+def questions_similar(req: SimilarRequest, x_service_key: str = Header(default="")) -> dict:
+    """Questions already asked that mean the same as this one (shown while asking, and as "Related questions")."""
+    _check_key(x_service_key)
+    if not meaning.ready:
+        raise HTTPException(503, "Similar questions are starting up. Please try again in a minute.")
+    started = time.perf_counter()
+    questions = db.load_questions(settings.database_url)
+    hits = similar_questions(question_text(req.title, req.body), questions, meaning.embedder,
+                             exclude=str(req.exclude) if req.exclude else None, limit=req.limit)
+    return {
+        "results": [{"id": qid, "similarity": s} for qid, s in hits],
+        "compared": len(questions),
         "took_ms": round((time.perf_counter() - started) * 1000),
     }

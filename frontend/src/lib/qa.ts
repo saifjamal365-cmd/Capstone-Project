@@ -40,16 +40,7 @@ export async function listQuestions(f: { q?: string; tag?: string; tab?: string;
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as Omit<QuestionItem, "author" | "answers" | "accepted">[];
 
-  const { data: ans } = rows.length
-    ? await supabase.from("answers").select("question_id, is_accepted").in("question_id", rows.map((r) => r.id))
-    : { data: [] };
-  const count = new Map<string, { n: number; accepted: boolean }>();
-  for (const a of (ans ?? []) as { question_id: string; is_accepted: boolean }[]) {
-    const c = count.get(a.question_id) ?? { n: 0, accepted: false };
-    c.n += 1;
-    c.accepted ||= a.is_accepted;
-    count.set(a.question_id, c);
-  }
+  const count = await answerCounts(rows.map((r) => r.id));
   const authors = await people(rows.map((r) => r.author_id).filter((x): x is string => !!x));
   const items = rows.map((r) => ({
     ...r,
@@ -58,6 +49,72 @@ export async function listQuestions(f: { q?: string; tag?: string; tab?: string;
     accepted: count.get(r.id)?.accepted ?? false,
   }));
   return f.tab === "unanswered" ? items.filter((i) => i.answers === 0) : items;
+}
+
+/** How many answers each question has, and whether one was accepted. */
+async function answerCounts(ids: string[]) {
+  const count = new Map<string, { n: number; accepted: boolean }>();
+  if (!ids.length) return count;
+  const supabase = await createClient();
+  const { data } = await supabase.from("answers").select("question_id, is_accepted").in("question_id", ids);
+  for (const a of (data ?? []) as { question_id: string; is_accepted: boolean }[]) {
+    const c = count.get(a.question_id) ?? { n: 0, accepted: false };
+    c.n += 1;
+    c.accepted ||= a.is_accepted;
+    count.set(a.question_id, c);
+  }
+  return count;
+}
+
+export type SimilarQuestion = { id: string; title: string; answers: number; accepted: boolean; similarity: number };
+
+/**
+ * Questions already asked that mean the same as this one. The AI service compares meaning (sentence embeddings)
+ * and returns only ids; the questions are then read here through questions_public, so anonymous askers stay hidden.
+ * Returns null if the service is off, still starting, or slow.
+ */
+export async function findSimilarQuestions(input: {
+  title: string;
+  body?: string | null;
+  exclude?: string;
+  limit?: number;
+}): Promise<SimilarQuestion[] | null> {
+  const url = process.env.AI_SERVICE_URL;
+  const key = process.env.AI_SERVICE_KEY;
+  const title = input.title.trim().slice(0, 200);
+  if (!url || !key || title.length < 10) return null;
+  let hits: { id: string; similarity: number }[];
+  try {
+    const res = await fetch(`${url}/questions/similar`, {
+      method: "POST",
+      headers: { "X-Service-Key": key, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title,
+        body: input.body?.slice(0, 4000) || null,
+        exclude: input.exclude ?? null,
+        limit: input.limit ?? 5,
+      }),
+      signal: AbortSignal.timeout(4000),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    hits = ((await res.json()) as { results: { id: string; similarity: number }[] }).results;
+  } catch {
+    return null;
+  }
+  if (!hits.length) return [];
+  const supabase = await createClient();
+  const ids = hits.map((h) => h.id);
+  const [{ data }, count] = await Promise.all([
+    supabase.from("questions_public").select("id, title").in("id", ids),
+    answerCounts(ids),
+  ]);
+  const titles = new Map(((data ?? []) as { id: string; title: string }[]).map((r) => [r.id, r.title]));
+  return hits.flatMap((h) => {
+    const t = titles.get(h.id);
+    if (!t) return [];
+    return [{ id: h.id, title: t, similarity: h.similarity, answers: count.get(h.id)?.n ?? 0, accepted: count.get(h.id)?.accepted ?? false }];
+  });
 }
 
 export async function popularTags(): Promise<string[]> {

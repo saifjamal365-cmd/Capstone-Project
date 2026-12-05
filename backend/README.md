@@ -29,14 +29,19 @@ supabase/
 │   ├── stub_supabase.sql   a fake Supabase sign-in layer, so tests run on plain PostgreSQL
 │   └── rls_test.sql        security tests: who can read or change what
 └── demo/
-    └── reset_demo.sql      puts the four "Demo …" accounts back to a clean state before a demo
+    ├── reset_demo.sql      puts the four "Demo …" accounts back to a clean state before a demo
+    └── demo_questions.sql  example Q&A questions and answers written by the demo accounts
 ```
 
 Before a demo or the defense (local only, real members are not touched):
 
 ```bash
 docker exec -i supabase_db_nextstep psql -U postgres -v ON_ERROR_STOP=1 < backend/supabase/demo/reset_demo.sql
+docker exec -i supabase_db_nextstep psql -U postgres -v ON_ERROR_STOP=1 < backend/supabase/demo/demo_questions.sql
 ```
+
+`demo_questions.sql` adds 26 example questions (and some answers) from the demo accounts, so Q&A and
+"Similar questions" have something to show. Running it again adds nothing twice.
 
 **Security lives here.** Every table has Row Level Security: the database itself checks each read and write
 (for example, only the two people in a chat can read it, and only the author can edit a post).
@@ -61,10 +66,12 @@ The **Smart Mentor Suggestion Engine** (Capstone 1: "a simple profile-matching a
 ```
 ai-service/
 ├── app/
-│   ├── main.py        the API: /health, POST /suggestions/{profile_id}, POST /search, POST /insights/refresh
+│   ├── main.py        the API: /health, POST /suggestions/{profile_id}, POST /search, POST /questions/similar,
+│   │                  POST /insights/refresh
 │   ├── matching.py    the engine: point rules + TF-IDF + embeddings (no database code, easy to test)
 │   ├── embeddings.py  sentence embeddings (fastembed, all-MiniLM-L6-v2) with a cache
 │   ├── evaluate.py    offline evaluation of the engine → docs/engine-evaluation.md
+│   ├── questions.py   similar questions in Q&A (same embeddings, cosine similarity)
 │   ├── insights.py    career insights: job fields, time to first job, top skills, internship to job
 │   └── db.py          reads profiles, saves results in mentor_suggestions, profile_embeddings, career_insights
 ├── tests/             pytest: ranking, reasons, embeddings, evaluation, insights, privacy, API key
@@ -113,6 +120,21 @@ python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
   for the closest profiles. The website then reads those cards with the member's own access rules and the other
   filters, and shows the 20 closest. If the service is off, normal search is shown with a note.
   Restricted profiles are matched only on their basics, as in suggestions.
+
+### Similar questions in Q&A
+
+- **While a member types a new question** (Q&A page), the website waits until they stop typing and asks
+  `POST /questions/similar` with the title and details. Questions already asked that mean the same are shown above
+  the form ("Similar questions already asked", with their answer counts), so the member may find the answer
+  without asking again.
+- **On each question page**, "Related questions" lists up to 5 questions close in meaning (the question itself is
+  left out). The section is hidden when there are none or when the AI service is off.
+- **How**: each question becomes a text (title + the first 200 characters of the details) and a vector with the same
+  all-MiniLM-L6-v2 model. Cosine similarity of 0.45 or more counts as similar: checked by hand on the demo questions,
+  where "Do interns get paid?" finds "Do companies in Jordan pay interns?" (0.79) and unrelated questions ("Which
+  laptop should I buy?") find nothing. Questions are few, so their vectors stay in memory (cached by text hash).
+- **Privacy**: the service returns only question ids and scores; the website reads the questions through
+  `questions_public`, so anonymous askers stay anonymous.
 
 ### Engine evaluation
 

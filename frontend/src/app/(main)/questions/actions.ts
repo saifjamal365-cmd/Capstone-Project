@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireProfile } from "@/lib/auth";
+import { findSimilarQuestions, type SimilarQuestion } from "@/lib/qa";
 import { splitList } from "@/lib/skills";
 import { createClient } from "@/lib/supabase/server";
 
@@ -28,6 +29,13 @@ export async function askQuestion(_prev: AskState, form: FormData): Promise<AskS
     .single();
   if (error || !data) return { error: error?.message ?? "Could not post the question." };
   redirect(`/questions/${data.id}`);
+}
+
+/** While a member types a new question: questions already asked that mean the same (null = not available now). */
+export async function similarToDraft(title: string, body: string): Promise<SimilarQuestion[] | null> {
+  await requireProfile();
+  if (typeof title !== "string" || title.trim().length < 10) return [];
+  return findSimilarQuestions({ title: title.slice(0, 200), body: typeof body === "string" ? body.slice(0, 4000) : null });
 }
 
 /** UC-11: answer a question. */

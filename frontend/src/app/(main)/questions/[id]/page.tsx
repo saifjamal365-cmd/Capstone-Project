@@ -9,7 +9,7 @@ import { ReportButton } from "@/components/report-button";
 import { SubmitButton } from "@/components/submit-button";
 import { requireProfile } from "@/lib/auth";
 import { timeAgo } from "@/lib/format";
-import { getQuestion } from "@/lib/qa";
+import { findSimilarQuestions, getQuestion } from "@/lib/qa";
 import type { ProfileSummary } from "@/lib/types";
 import { acceptAnswer, answerQuestion, deleteAnswer, deleteQuestion } from "../actions";
 
@@ -23,6 +23,9 @@ export default function QuestionPage({ params }: PageProps<"/questions/[id]">) {
       </Link>
       <Suspense fallback={<div className="card h-64 animate-pulse" />}>
         <Question params={params} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <Related params={params} />
       </Suspense>
     </div>
   );
@@ -168,5 +171,34 @@ async function Question({ params }: { params: PageProps<"/questions/[id]">["para
         </section>
       )}
     </>
+  );
+}
+
+/** Questions that mean the same as this one (sentence embeddings in the AI service). Hidden if there are none. */
+async function Related({ params }: { params: PageProps<"/questions/[id]">["params"] }) {
+  await requireProfile();
+  const { id } = await params;
+  const data = await getQuestion(id);
+  if (!data) return null;
+  const items = await findSimilarQuestions({ title: data.question.title, body: data.question.body, exclude: id, limit: 5 });
+  if (!items?.length) return null;
+  return (
+    <section className="card p-4">
+      <h2 className="font-bold text-heading">Related questions</h2>
+      <p className="mb-3 text-xs text-muted">Close in meaning to this question, found by HTU NEXTSTEP AI.</p>
+      <ul className="divide-y divide-line">
+        {items.map((q) => (
+          <li key={q.id} className="flex items-baseline justify-between gap-3 py-2 text-sm">
+            <Link href={`/questions/${q.id}`} className="font-semibold hover:text-brand hover:underline">
+              {q.title}
+            </Link>
+            <span className={`shrink-0 text-xs ${q.accepted ? "text-accent" : "text-muted"}`}>
+              {q.answers} {q.answers === 1 ? "answer" : "answers"}
+              {q.accepted && " ✓"}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

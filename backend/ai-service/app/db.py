@@ -6,6 +6,7 @@ import json
 import psycopg
 
 from .matching import Experience, Match, Person
+from .questions import Question
 
 # Every active profile with its skills, jobs and projects, in one query.
 PEOPLE_SQL = """
@@ -108,6 +109,15 @@ def search_by_meaning(dsn: str, vector, limit: int, min_similarity: float) -> li
             (_vector(vector), _vector(vector), limit),
         ).fetchall()
     return [(pid, round(float(s), 3)) for pid, s in rows if s >= min_similarity]
+
+
+def load_questions(dsn: str) -> list[Question]:
+    """Every Q&A question (newest first). The author is not read: only the text is needed."""
+    with psycopg.connect(dsn, connect_timeout=5) as conn:
+        rows = conn.execute(
+            "select id::text, title, body, tags from questions order by created_at desc limit 5000"
+        ).fetchall()
+    return [Question(id=r[0], title=r[1], body=r[2], tags=list(r[3] or [])) for r in rows]
 
 
 def save_insights(dsn: str, members: dict, admin: dict) -> None:
