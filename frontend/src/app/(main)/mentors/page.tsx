@@ -27,7 +27,7 @@ async function Mentors() {
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <section className="card overflow-hidden">
-        <div className="bg-navy p-6 text-white">
+        <div className="bg-banner p-6 text-white">
           <p className="text-sm font-bold text-white/70 uppercase">Smart mentor suggestions</p>
           <h1 className="mt-1 text-2xl font-bold">
             {graduate ? "Students and interns you could mentor" : "HTU graduates who can help with your next step"}

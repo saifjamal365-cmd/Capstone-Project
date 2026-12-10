@@ -63,7 +63,7 @@ async function Event({ params, searchParams }: PageProps<"/events/[id]">) {
     <div className="grid gap-4 md:grid-cols-[1fr_300px]">
       <article className="card overflow-hidden">
         <div
-          className="flex h-32 items-end bg-navy p-5 text-white"
+          className="flex h-32 items-end bg-banner p-5 text-white"
           style={{ backgroundImage: "radial-gradient(circle, rgba(255,255,255,.18) 1.2px, transparent 1.4px)", backgroundSize: "16px 16px" }}
         >
           <p className="text-sm font-bold tracking-wide uppercase">

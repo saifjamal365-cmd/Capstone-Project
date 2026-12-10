@@ -16,7 +16,7 @@ export function AdminNav({ review, reports }: { review: number; reports: number 
   ];
   return (
     <nav className="card h-fit overflow-hidden" aria-label="Admin">
-      <p className="bg-navy px-4 py-3 text-sm font-bold text-white">Admin dashboard</p>
+      <p className="bg-banner px-4 py-3 text-sm font-bold text-white">Admin dashboard</p>
       <ul className="p-2 text-sm">
         {links.map(([href, label, icon, n]) => {
           const active = href === "/admin" ? path === href : path.startsWith(href);
