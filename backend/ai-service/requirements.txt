@@ -1,0 +1,11 @@
+fastapi==0.*
+uvicorn[standard]==0.*
+pydantic-settings==2.*
+psycopg[binary]==3.*
+numpy==2.*
+scikit-learn==1.*
+fastembed==0.9.*       # sentence embeddings (all-MiniLM-L6-v2 on ONNX, no PyTorch)
+groq==0.*              # the Admin Assistant model (GPT-OSS 120B on Groq)
+# tests
+pytest==9.*
+httpx==0.*

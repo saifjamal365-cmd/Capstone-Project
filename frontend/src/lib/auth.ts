@@ -1,0 +1,43 @@
+// Who is signed in, and their HTU NEXTSTEP profile. Server only.
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import type { MyProfile } from "@/lib/types";
+
+export async function getUser() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  return user;
+}
+
+export async function getMyProfile(): Promise<MyProfile | null> {
+  const user = await getUser();
+  if (!user) return null;
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("profiles")
+    .select(
+      "id, auth_user_id, role, is_active, verification, full_name, headline, bio, stage, major, graduation_year, university_email, verified_alt_email, career_goal, target_roles, open_to_mentor, seeking_mentor, mentor_topics, restricted",
+    )
+    .eq("auth_user_id", user.id)
+    .maybeSingle();
+  return data as MyProfile | null;
+}
+
+/** Use in pages that need a finished, active profile: sends people to sign-in, onboarding or the suspended page. */
+export async function requireProfile(): Promise<MyProfile> {
+  const user = await getUser();
+  if (!user) redirect("/login");
+  const me = await getMyProfile();
+  if (!me) redirect("/onboarding");
+  if (!me.is_active) redirect("/suspended");
+  return me;
+}
+
+/** University staff only. */
+export async function requireAdmin(): Promise<MyProfile> {
+  const me = await requireProfile();
+  if (me.role !== "admin") redirect("/");
+  return me;
+}
