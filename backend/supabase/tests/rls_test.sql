@@ -230,6 +230,31 @@ end $$;
 reset role;
 update profiles set role = 'member' where id = '10000000-0000-0000-0000-00000000000b';
 
+-- Admin Assistant log: only admins read it; nobody writes it from the website.
+insert into assistant_log (admin_id, question, tools) values (null, 'Where is someone now?', '[{"tool": "find_person"}]');
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000c';
+do $$ begin
+  if exists (select 1 from assistant_log) then raise exception 'FAIL: member reads the assistant log'; end if;
+end $$;
+do $$ begin
+  insert into assistant_log (question) values ('fake');
+  raise exception 'FAIL: member wrote the assistant log';
+exception when insufficient_privilege then null; end $$;
+reset role;
+update profiles set role = 'admin' where id = '10000000-0000-0000-0000-00000000000b';
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000b';
+do $$ begin
+  if (select count(*) from assistant_log) <> 1 then raise exception 'FAIL: admin cannot read the assistant log'; end if;
+end $$;
+do $$ begin
+  delete from assistant_log;
+  raise exception 'FAIL: admin deleted the assistant log';
+exception when insufficient_privilege then null; end $$;
+reset role;
+update profiles set role = 'member' where id = '10000000-0000-0000-0000-00000000000b';
+
 -- Deleting an account: an admin cannot delete themself; a member's profile, sign-in and chats all go.
 update profiles set role = 'admin' where id = '10000000-0000-0000-0000-00000000000b';
 set role authenticated;

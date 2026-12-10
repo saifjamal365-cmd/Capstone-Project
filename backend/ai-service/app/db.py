@@ -120,6 +120,19 @@ def load_questions(dsn: str) -> list[Question]:
     return [Question(id=r[0], title=r[1], body=r[2], tags=list(r[3] or [])) for r in rows]
 
 
+def is_admin(dsn: str, profile_id: str) -> bool:
+    with psycopg.connect(dsn, connect_timeout=5) as conn:
+        row = conn.execute("select role = 'admin' from profiles where id = %s and is_active", (profile_id,)).fetchone()
+    return bool(row and row[0])
+
+
+def save_assistant_log(dsn: str, admin_id: str, question: str, steps: list[dict]) -> None:
+    """Who asked the Admin Assistant what, and which tools it used (e.g. which person it looked up)."""
+    with psycopg.connect(dsn, connect_timeout=5) as conn, conn.transaction():
+        conn.execute("insert into assistant_log (admin_id, question, tools) values (%s, %s, %s)",
+                     (admin_id, question[:2000], json.dumps(steps, default=str)))
+
+
 def save_insights(dsn: str, members: dict, admin: dict) -> None:
     """Keeps one members view (any member can read it) and one admin view (admins only) in career_insights."""
     sql = """insert into career_insights (audience, data, computed_at) values (%s, %s, now())

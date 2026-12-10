@@ -75,7 +75,7 @@ _COMPANY_NOISE = {"jordan", "ltd", "llc", "inc", "co", "company", "group", "plc"
 # Student clubs, teams and societies people list as "jobs" on LinkedIn: real experience, but not an employer.
 _STUDENT_ACTIVITY = re.compile(
     r"\b(?:clubs?|society|chapter|racing|students?|aiesec|ieee|acm|enactus|model united nations|mun|scouts?|"
-    r"student council|hackathon|gdg|on campus)\b")
+    r"student council|hackathons?|gdg|on campus|space apps|challenge|competitions?|olympiads?)\b")
 
 
 def is_student_activity(company: str | None) -> bool:

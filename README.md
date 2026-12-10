@@ -13,7 +13,7 @@ nextstep/
 │
 ├── backend/               BACK END — everything behind the website
 │   ├── supabase/            database: tables, security rules, sign-in settings, tests (PostgreSQL via Supabase)
-│   └── ai-service/          AI: mentor suggestions, search by meaning, similar questions, career insights (Python + FastAPI)
+│   └── ai-service/          AI: mentor suggestions, search by meaning, similar questions, career insights, Admin Assistant (Python + FastAPI)
 │
 ├── data/                  DATA PIPELINE — one-time import of HTU alumni from LinkedIn (Python)
 └── docs/                  decisions and notes for the report

@@ -67,6 +67,7 @@ def test_company_names_are_merged():
     assert company_key("Al-Hussain Technical University") == company_key("Al Hussein Bin Abdullah Technical University") == "htu"
     assert is_student_activity("HTU Racing") and is_student_activity("Data Science Club – HTU")
     assert is_student_activity("AIESEC in Jordan") and not is_student_activity("Zain Jordan")
+    assert is_student_activity("NASA International Space Apps Challenge") and is_student_activity("JOSA Competitions")
     assert company_key("RIFAD | رفاد") == "rifad"
     assert company_key("  ") is None
 

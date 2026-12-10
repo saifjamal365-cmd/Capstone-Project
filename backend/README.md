@@ -67,17 +67,19 @@ The **Smart Mentor Suggestion Engine** (Capstone 1: "a simple profile-matching a
 ai-service/
 ├── app/
 │   ├── main.py        the API: /health, POST /suggestions/{profile_id}, POST /search, POST /questions/similar,
-│   │                  POST /insights/refresh
+│   │                  POST /assistant/chat, POST /insights/refresh
 │   ├── matching.py    the engine: point rules + TF-IDF + embeddings (no database code, easy to test)
 │   ├── embeddings.py  sentence embeddings (fastembed, all-MiniLM-L6-v2) with a cache
 │   ├── evaluate.py    offline evaluation of the engine → docs/engine-evaluation.md
 │   ├── questions.py   similar questions in Q&A (same embeddings, cosine similarity)
+│   ├── assistant.py   the Admin Assistant agent: its tools and the tool-calling loop (GPT-OSS 120B on Groq)
 │   ├── insights.py    career insights: job fields, time to first job, top skills, internship to job
-│   └── db.py          reads profiles, saves results in mentor_suggestions, profile_embeddings, career_insights
-├── tests/             pytest: ranking, reasons, embeddings, evaluation, insights, privacy, API key
+│   └── db.py          reads profiles, saves results in mentor_suggestions, profile_embeddings, career_insights,
+│                      assistant_log
+├── tests/             pytest: ranking, reasons, embeddings, evaluation, insights, assistant, privacy, API key
 ├── requirements.txt   Python packages
 ├── .models/           the downloaded model (git-ignored, about 90 MB, made on first start)
-└── .env.example       copy to .env: DATABASE_URL and SERVICE_KEY
+└── .env.example       copy to .env: DATABASE_URL, SERVICE_KEY and GROQ_API_KEY
 ```
 
 How it works:
@@ -121,6 +123,37 @@ python -m venv .venv && .venv/Scripts/pip install -r requirements.txt
   filters, and shows the 20 closest. If the service is off, normal search is shown with a note.
   Restricted profiles are matched only on their basics, as in suggestions.
 
+### Admin Assistant (agent)
+
+Admin → **Assistant** is a chat where admins ask about HTU students, interns and graduates in plain words
+("Where is Abdullah now?", "How many 2024 graduates have a job?"). It is an **agent**: the model
+(**GPT-OSS 120B on Groq**, `openai/gpt-oss-120b`) decides which tools to call, reads the results, may call more,
+asks the admin a question back when something is unclear, and then answers.
+
+```
+Admin (browser) → Next.js server action (admin only) → POST /assistant/chat (service key; checks the admin again)
+    → loop: Groq chat completion with the tools → the model asks for a tool → our Python runs it on the member
+      profiles → the result goes back to the model → … → final answer (max 8 tool calls)
+    → the question and the tools used are saved in assistant_log (admins can read it)
+```
+
+| Tool | What it does |
+|---|---|
+| `find_person` | Everyone whose name matches (also close spellings), with stage, year and what they do now |
+| `get_person` | One person's professional profile: jobs and internships with dates, skills, projects, mentoring |
+| `search_people` / `count_people` | People matching filters (stage, major, year, job field, role, company now or ever, skill, has a job, joined); counts can be split by a column |
+| `top_skills` | The most common skills in a group |
+| `overview` | Totals by stage, and the majors, job fields and roles the filters understand |
+
+- The model never reads the database itself and is told to use tool results for every fact, to ask back when a
+  name matches several people, and to say when nothing is found. The page shows "How I found this": every tool
+  the agent called, so each answer can be checked.
+- Tools use the same rules as Career insights (job fields, roles, student clubs are not jobs) and only professional
+  information. Admin accounts are left out.
+- Needs `GROQ_API_KEY` in `ai-service/.env` (from console.groq.com). Without it the page says the assistant is not
+  set up. A free Groq account has rate limits (about 30 requests and 8,000 tokens a minute for this model); when
+  they are reached the page asks to try again in a minute.
+
 ### Similar questions in Q&A
 
 - **While a member types a new question** (Q&A page), the website waits until they stop typing and asks
@@ -154,7 +187,8 @@ and saves two rows in `career_insights`: `members` (every member can read it, pa
 
 - **Job fields** come from job titles with keyword rules, checked in order ("Data Engineer" → Data & AI).
   "Where students intern" uses the same rules on each person's latest internship. Roles in student clubs and
-  teams (club, society, racing, AIESEC, GDG...) are not counted as jobs or employers.
+  teams (club, society, racing, AIESEC, GDG...) and competitions (hackathons, Space Apps, challenges) are not
+  counted as jobs or employers.
 - **Time to first job**: months from 1 July of the graduation year to the first full-time job (jobs that started
   more than 6 months before graduation count as jobs while studying).
 - **Top skills** per field are ranked by how many people list them, keeping only skills with a lift of 1.2 or

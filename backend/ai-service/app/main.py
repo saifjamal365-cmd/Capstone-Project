@@ -5,6 +5,7 @@ cannot ask for someone else's suggestions):
   POST /suggestions/{profile_id}   ranks mentors (app/matching.py), saves them in mentor_suggestions
   POST /search?q=...               people closest in meaning to a sentence (embeddings + pgvector)
   POST /questions/similar          Q&A questions already asked that mean the same as a new one (app/questions.py)
+  POST /assistant/chat             the Admin Assistant agent (app/assistant.py, GPT-OSS 120B on Groq)
   POST /insights/refresh           works out the career insights (app/insights.py), saves them in career_insights
 
 Embeddings (app/embeddings.py): when the service starts, a background thread loads the model and makes sure every
@@ -22,10 +23,13 @@ from pathlib import Path
 from uuid import UUID
 
 from fastapi import FastAPI, Header, HTTPException, Query
+from typing import Literal
+
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from . import db
+from . import assistant
 from .embeddings import CachedEmbedder
 from .insights import build as build_insights
 from .matching import Person, public_view, suggest, text_of
@@ -40,6 +44,8 @@ class Settings(BaseSettings):
     database_url: str = ""
     service_key: str = ""
     embeddings: bool = True        # EMBEDDINGS=false turns the meaning match off (TF-IDF only)
+    groq_api_key: str = ""         # the Admin Assistant's model (Groq); empty = assistant off
+    assistant_model: str = assistant.MODEL
 
 
 class Meaning:
@@ -182,5 +188,58 @@ def questions_similar(req: SimilarRequest, x_service_key: str = Header(default="
     return {
         "results": [{"id": qid, "similarity": s} for qid, s in hits],
         "compared": len(questions),
+        "took_ms": round((time.perf_counter() - started) * 1000),
+    }
+
+
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class AssistantRequest(BaseModel):
+    admin_id: UUID
+    messages: list[ChatTurn] = Field(min_length=1, max_length=30)
+
+
+_groq = None
+
+
+def _chat_create():
+    """The Groq chat-completions call (the client is made once, on first use)."""
+    global _groq
+    if _groq is None:
+        from groq import Groq
+        _groq = Groq(api_key=settings.groq_api_key, timeout=40, max_retries=1)
+    return _groq.chat.completions.create
+
+
+@app.post("/assistant/chat")
+def assistant_chat(req: AssistantRequest, x_service_key: str = Header(default="")) -> dict:
+    """The Admin Assistant: answers an admin's question with tools over the member profiles, or asks one back."""
+    _check_key(x_service_key)
+    if not settings.groq_api_key:
+        raise HTTPException(503, "The Admin Assistant is not set up (GROQ_API_KEY).")
+    if req.messages[-1].role != "user":
+        raise HTTPException(422, "The last message must be the admin's question.")
+    if not db.is_admin(settings.database_url, str(req.admin_id)):
+        raise HTTPException(403, "Only admins can use the assistant.")
+    started = time.perf_counter()
+    people = db.load_members(settings.database_url)
+    history = [t.model_dump() for t in req.messages[-12:]]
+    try:
+        reply = assistant.run(history, people, _chat_create(), model=settings.assistant_model)
+    except Exception as e:   # the model provider is busy, down or refused the key
+        status = getattr(e, "status_code", None)
+        log.warning("Assistant failed: %s", e)
+        if status == 429:
+            raise HTTPException(429, "The assistant is busy (rate limit). Please try again in a minute.")
+        raise HTTPException(502, "The assistant could not reach its AI model. Please try again.")
+    db.save_assistant_log(settings.database_url, str(req.admin_id), req.messages[-1].content, reply.steps)
+    return {
+        "reply": reply.text,
+        "steps": reply.steps,
+        "people": reply.people,
+        "model": settings.assistant_model,
         "took_ms": round((time.perf_counter() - started) * 1000),
     }

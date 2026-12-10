@@ -1,6 +1,7 @@
 """Embeddings: caching, the meaning match in the engine, and (when the model is downloaded) the real model.
 Run: backend/ai-service/.venv/Scripts/python -m pytest -q backend/ai-service/tests"""
 import re
+import zlib
 from datetime import date
 
 import numpy as np
@@ -20,7 +21,7 @@ def fake_encode(texts):
     out = np.zeros((len(texts), 64), dtype=np.float32)
     for i, t in enumerate(texts):
         for w in re.findall(r"[a-z]+", t.lower()):
-            out[i, hash(SAME.get(w, w)) % 64] += 1
+            out[i, zlib.crc32(SAME.get(w, w).encode()) % 64] += 1     # crc32: the same on every run, unlike hash()
     return out
 
 
