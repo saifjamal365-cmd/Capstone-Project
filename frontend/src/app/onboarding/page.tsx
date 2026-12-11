@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { Logo } from "@/components/icons";
+import { signOut } from "@/app/(auth)/actions";
+import { Icon, Logo } from "@/components/icons";
 import { Avatar, StageBadge } from "@/components/people";
 import { SubmitButton } from "@/components/submit-button";
 import { FormError } from "@/components/ui";
@@ -16,8 +17,14 @@ export const metadata: Metadata = { title: "Set up your profile" };
 export default function OnboardingPage({ searchParams }: PageProps<"/onboarding">) {
   return (
     <div className="min-h-screen">
-      <header className="border-t-4 border-b border-t-brand border-b-line bg-surface px-6 py-3">
+      <header className="flex items-center justify-between gap-4 border-t-4 border-b border-t-brand border-b-line bg-surface px-6 py-3">
         <Logo />
+        {/* Without this, someone who does not want to finish now has no way out: every page sends them back here. */}
+        <form action={signOut}>
+          <button type="submit" className="btn-outline">
+            <Icon name="logout" size={16} /> Sign out
+          </button>
+        </form>
       </header>
       <main className="mx-auto max-w-2xl space-y-6 px-4 py-10">
         <Suspense fallback={<p className="text-muted">Loading…</p>}>
