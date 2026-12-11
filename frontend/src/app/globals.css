@@ -154,3 +154,76 @@ body {
 @utility section-title {
   @apply text-lg font-bold text-heading;
 }
+
+/* Welcome page motion (app/welcome). CSS only, no script. Scroll reveals use scroll-driven animations where the
+   browser has them (Chrome, Edge, Safari); elsewhere the content is simply shown. Everything stops for people who
+   ask their device for less motion. */
+@keyframes w-rise {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes w-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes w-drift {
+  to { background-position: 44px 44px; }
+}
+@keyframes w-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+@keyframes w-glow {
+  0%, 100% { transform: translate(0, 0) scale(1); opacity: 0.3; }
+  50% { transform: translate(-12%, 10%) scale(1.2); opacity: 0.5; }
+}
+@keyframes w-pop {
+  from { opacity: 0; transform: scale(0.4); }
+  70% { opacity: 1; transform: scale(1.12); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes w-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes w-wiggle {
+  0%, 100% { transform: rotate(0); }
+  30% { transform: rotate(-12deg) scale(1.1); }
+  60% { transform: rotate(8deg) scale(1.1); }
+}
+
+.w-rise { animation: w-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: var(--d, 0ms); }
+.w-drift { animation: w-drift 10s linear infinite; }
+.w-float { animation: w-fade 1s 0.5s both, w-float 6s 1.5s ease-in-out infinite; }
+.w-glow { animation: w-glow 14s ease-in-out infinite; }
+/* the lift uses `translate`, not `transform`, so it does not fight the scroll reveal (which holds its transform) */
+.w-card { transition: translate 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease; }
+.w-card:hover { translate: 0 -4px; border-color: var(--color-brand); box-shadow: 0 12px 28px -14px rgb(0 0 0 / 0.35); }
+.w-card:hover .w-icon { animation: w-wiggle 0.5s ease; }
+.w-arrow { transition: translate 0.2s ease; }
+a:hover .w-arrow { translate: 4px 0; }
+
+@supports (animation-timeline: view()) {
+  .w-reveal {
+    animation: w-rise linear both;
+    animation-timeline: view();
+    animation-range: entry calc(var(--i, 0) * 8%) entry calc(55% + var(--i, 0) * 8%);
+  }
+  .w-step-num {
+    animation: w-pop linear both;
+    animation-timeline: view();
+    animation-range: entry calc(10% + var(--i, 0) * 12%) entry calc(60% + var(--i, 0) * 12%);
+  }
+  .w-line {
+    transform-origin: left;
+    animation: w-grow linear both;
+    animation-timeline: view();
+    animation-range: entry 10% entry 90%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .w-rise, .w-drift, .w-float, .w-glow, .w-reveal, .w-step-num, .w-line, .w-card:hover .w-icon { animation: none !important; }
+  .w-card, .w-arrow { transition: none; }
+  .w-card:hover, a:hover .w-arrow { translate: none; }
+}
