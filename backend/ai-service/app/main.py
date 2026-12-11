@@ -292,10 +292,12 @@ def coach_start(req: CoachRequest, x_service_key: str = Header(default="")) -> d
     if db.coach_sessions_today(settings.database_url, member) >= settings.coach_sessions_per_day:
         raise HTTPException(429, f"You can practise {settings.coach_sessions_per_day} interviews a day. "
                                  "Please come back tomorrow.")
-    people = db.load_members(settings.database_url)
+    people = db.load_members(settings.database_url)     # "what HTU people in this job know" uses members only
     me = next((p for p in people if p.id == member), None)
+    if not me:   # admins (staff) may practise too; they are just not part of the members' data
+        me = next((p for p in db.load_people(settings.database_url) if p.id == member), None)
     if not me:
-        raise HTTPException(404, "No active member with this id.")
+        raise HTTPException(404, "No active account with this id.")
     role = " ".join(req.role.split())
     session_id = db.create_coach_session(settings.database_url, member, c.id, c.language, role, req.minutes)
     now = time.monotonic()

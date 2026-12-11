@@ -137,7 +137,13 @@ export function CoachRoom({ firstName, roles }: { firstName: string; roles: stri
         <button type="button" onClick={start} disabled={starting || role.trim().length < 2} className="btn-primary">
           <Icon name="mic" size={16} /> {starting ? "Starting…" : `Start the interview, ${firstName}`}
         </button>
-        <p className="text-sm text-muted">Use Chrome or Edge, a quiet room and, if you can, headphones.</p>
+        {role.trim().length < 2 ? (
+          <p className="text-sm font-semibold text-brand" role="status">
+            Type the job you are practising for (step 3) to start.
+          </p>
+        ) : (
+          <p className="text-sm text-muted">Use Chrome or Edge, a quiet room and, if you can, headphones.</p>
+        )}
       </div>
     </section>
   );

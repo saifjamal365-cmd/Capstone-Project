@@ -316,6 +316,7 @@ def set_up(monkeypatch, today=0):
     monkeypatch.setattr(main.settings, "groq_api_key", "test")
     monkeypatch.setattr(main.db, "coach_sessions_today", lambda dsn, pid: today)
     monkeypatch.setattr(main.db, "load_members", lambda dsn: [ME, *OTHERS])
+    monkeypatch.setattr(main.db, "load_people", lambda dsn: [ME, *OTHERS])
     monkeypatch.setattr(main.db, "create_coach_session", lambda *a: "sess-1")
 
 
@@ -327,7 +328,11 @@ def test_start_checks_the_key_the_coach_and_the_daily_limit(monkeypatch):
     assert client.post("/coach/sessions", json=BODY).status_code == 401
     h = {"X-Service-Key": "secret"}
     assert client.post("/coach/sessions", json={**BODY, "coach": "nobody"}, headers=h).status_code == 422
-    assert client.post("/coach/sessions", json=BODY, headers=h).status_code == 404       # not a member
+    assert client.post("/coach/sessions", json=BODY, headers=h).status_code == 404       # no such account
+    admin = Person(id=BODY["profile_id"], full_name="Demo Admin", stage="graduate")
+    monkeypatch.setattr(main.db, "load_people", lambda dsn: [ME, admin])                # staff, not a member
+    r = client.post("/coach/sessions", json=BODY, headers=h)
+    assert r.status_code == 200 and main._coach_waiting.pop(r.json()["session_id"]).person is admin
     set_up(monkeypatch, today=5)
     assert client.post("/coach/sessions", json=BODY, headers=h).status_code == 429
     monkeypatch.setattr(main.settings, "groq_api_key", "")
