@@ -255,6 +255,42 @@ exception when insufficient_privilege then null; end $$;
 reset role;
 update profiles set role = 'member' where id = '10000000-0000-0000-0000-00000000000b';
 
+-- Interview Coach: a member sees and deletes only their own practice interviews; nobody writes them from the website.
+insert into coach_sessions (id, profile_id, coach, language, target_role, minutes) values
+  ('30000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000a', 'hannah', 'en', 'Data Analyst', 10),
+  ('30000000-0000-0000-0000-00000000000b', '10000000-0000-0000-0000-00000000000a', 'noura', 'ar', 'Data Analyst', 5);
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000c';
+do $$ begin
+  if exists (select 1 from coach_sessions) then raise exception 'FAIL: another member reads my coach sessions'; end if;
+end $$;
+delete from coach_sessions;
+set test.uid = '00000000-0000-0000-0000-00000000000a';
+do $$ begin
+  if (select count(*) from coach_sessions) <> 2 then raise exception 'FAIL: member cannot read own coach sessions (or another delete went through)'; end if;
+end $$;
+do $$ begin
+  update coach_sessions set report = '{"overall": 100}';
+  raise exception 'FAIL: member edited a coach report';
+exception when insufficient_privilege then null; end $$;
+do $$ begin
+  insert into coach_sessions (profile_id, coach, language, target_role, minutes) values (my_profile_id(), 'troy', 'en', 'Hacker', 5);
+  raise exception 'FAIL: member created a coach session';
+exception when insufficient_privilege then null; end $$;
+delete from coach_sessions where id = '30000000-0000-0000-0000-00000000000b';
+do $$ begin
+  if (select count(*) from coach_sessions) <> 1 then raise exception 'FAIL: member cannot delete own coach session'; end if;
+end $$;
+reset role;
+update profiles set role = 'admin' where id = '10000000-0000-0000-0000-00000000000b';
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000b';
+do $$ begin
+  if exists (select 1 from coach_sessions) then raise exception 'FAIL: admin reads a member''s coach sessions'; end if;
+end $$;
+reset role;
+update profiles set role = 'member' where id = '10000000-0000-0000-0000-00000000000b';
+
 -- Deleting an account: an admin cannot delete themself; a member's profile, sign-in and chats all go.
 update profiles set role = 'admin' where id = '10000000-0000-0000-0000-00000000000b';
 set role authenticated;

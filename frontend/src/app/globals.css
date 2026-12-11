@@ -13,6 +13,7 @@
   --brand-strong: #b92932;/* HTU red-1 (hover) */
   --brand-soft: #fdecec;
   --navy: #031f42;        /* HTU heading-2 */
+  --banner: #031f42;      /* behind white text: stays dark navy in both themes */
   --accent: #006b61;      /* HTU theme-8 (teal) */
   --accent-soft: #e0f0ee;
   --student: #1d4f91;
@@ -44,6 +45,7 @@
   --brand-strong: #ff737b;
   --brand-soft: #3a1a1d;
   --navy: #9db8e0;
+  --banner: #16325a;
   --accent: #4fc1b4;
   --accent-soft: #14302d;
   --student: #8ab2f0;
@@ -73,6 +75,7 @@
     --brand-strong: #ff737b;
     --brand-soft: #3a1a1d;
     --navy: #9db8e0;
+    --banner: #16325a;
     --accent: #4fc1b4;
     --accent-soft: #14302d;
     --student: #8ab2f0;
@@ -97,6 +100,7 @@
   --color-ink: var(--text);
   --color-heading: var(--heading);
   --color-navy: var(--navy);
+  --color-banner: var(--banner);
   --color-muted: var(--muted);
   --color-brand: var(--brand);
   --color-brand-strong: var(--brand-strong);

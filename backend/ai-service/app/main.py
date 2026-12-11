@@ -6,6 +6,8 @@ cannot ask for someone else's suggestions):
   POST /search?q=...               people closest in meaning to a sentence (embeddings + pgvector)
   POST /questions/similar          Q&A questions already asked that mean the same as a new one (app/questions.py)
   POST /assistant/chat             the Admin Assistant agent (app/assistant.py, GPT-OSS 120B on Groq)
+  POST /coach/sessions             starts an Interview Coach practice interview, returns a short-lived ticket
+  WS   /coach/live?ticket=...      the live voice conversation (app/coach_live.py); the browser connects directly
   POST /insights/refresh           works out the career insights (app/insights.py), saves them in career_insights
 
 Embeddings (app/embeddings.py): when the service starts, a background thread loads the model and makes sure every
@@ -22,14 +24,18 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import UUID
 
-from fastapi import FastAPI, Header, HTTPException, Query
+import asyncio
+import json
+
+from fastapi import FastAPI, Header, HTTPException, Query, WebSocket, WebSocketDisconnect
 from typing import Literal
 
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from . import db
-from . import assistant
+from . import assistant, coach
+from .coach_live import LiveCoach
 from .embeddings import CachedEmbedder
 from .insights import build as build_insights
 from .matching import Person, public_view, suggest, text_of
@@ -46,6 +52,9 @@ class Settings(BaseSettings):
     embeddings: bool = True        # EMBEDDINGS=false turns the meaning match off (TF-IDF only)
     groq_api_key: str = ""         # the Admin Assistant's model (Groq); empty = assistant off
     assistant_model: str = assistant.MODEL
+    # Web pages allowed to open the Interview Coach voice connection (comma separated).
+    coach_origins: str = "http://127.0.0.1:3000,http://localhost:3000"
+    coach_sessions_per_day: int = 5
 
 
 class Meaning:
@@ -243,3 +252,104 @@ def assistant_chat(req: AssistantRequest, x_service_key: str = Header(default=""
         "model": settings.assistant_model,
         "took_ms": round((time.perf_counter() - started) * 1000),
     }
+
+
+# ---------- Interview Coach ----------
+
+class CoachRequest(BaseModel):
+    profile_id: UUID
+    coach: str = Field(min_length=2, max_length=20)
+    role: str = Field(min_length=2, max_length=80)
+    minutes: Literal[5, 10, 15] = 10
+
+
+_coach_waiting: dict[str, coach.Session] = {}    # started sessions whose browser has not connected yet
+_voice = None
+_async_groq = None
+
+
+def _coach_clients():
+    global _voice, _async_groq
+    if _voice is None:
+        from groq import AsyncGroq
+        from .voice import GroqVoice
+        _voice = GroqVoice(settings.groq_api_key)
+        _async_groq = AsyncGroq(api_key=settings.groq_api_key, timeout=40, max_retries=1)
+    return _async_groq.chat.completions.create, _voice
+
+
+@app.post("/coach/sessions")
+def coach_start(req: CoachRequest, x_service_key: str = Header(default="")) -> dict:
+    """Starts a practice interview for a member. The website server calls it; the browser then connects to
+    /coach/live with the returned ticket (valid 10 minutes, one use)."""
+    _check_key(x_service_key)
+    if not settings.groq_api_key:
+        raise HTTPException(503, "The Interview Coach is not set up (GROQ_API_KEY).")
+    c = coach.COACHES.get(req.coach)
+    if not c:
+        raise HTTPException(422, "Unknown coach.")
+    member = str(req.profile_id)
+    if db.coach_sessions_today(settings.database_url, member) >= settings.coach_sessions_per_day:
+        raise HTTPException(429, f"You can practise {settings.coach_sessions_per_day} interviews a day. "
+                                 "Please come back tomorrow.")
+    people = db.load_members(settings.database_url)     # "what HTU people in this job know" uses members only
+    me = next((p for p in people if p.id == member), None)
+    if not me:   # admins (staff) may practise too; they are just not part of the members' data
+        me = next((p for p in db.load_people(settings.database_url) if p.id == member), None)
+    if not me:
+        raise HTTPException(404, "No active account with this id.")
+    role = " ".join(req.role.split())
+    session_id = db.create_coach_session(settings.database_url, member, c.id, c.language, role, req.minutes)
+    now = time.monotonic()
+    for old in [k for k, v in _coach_waiting.items() if now - v.started > 900]:
+        _coach_waiting.pop(old, None)
+    _coach_waiting[session_id] = coach.Session(id=session_id, profile_id=member, coach=c, role=role,
+                                               minutes=req.minutes, person=me, people=people)
+    return {"session_id": session_id, "ticket": coach.sign_ticket(session_id, settings.service_key),
+            "coach": {"id": c.id, "name": c.name, "language": c.language, "gender": c.gender}}
+
+
+async def _save_coach(s: coach.Session, status: str) -> None:
+    await asyncio.to_thread(db.save_coach_session, settings.database_url, s.id, status, s.transcript, s.notes,
+                            s.speech, s.report)
+
+
+@app.websocket("/coach/live")
+async def coach_live(ws: WebSocket, ticket: str = "") -> None:
+    allowed = {o.strip().rstrip("/") for o in settings.coach_origins.split(",") if o.strip()}
+    origin = (ws.headers.get("origin") or "").rstrip("/")
+    session_id = coach.check_ticket(ticket, settings.service_key) if settings.service_key else None
+    s = _coach_waiting.pop(session_id, None) if session_id and origin in allowed else None
+    if not s:
+        await ws.close(code=4403)
+        return
+    await ws.accept()
+    create, voice = _coach_clients()
+    s.started = time.monotonic()
+    live = LiveCoach(s, ws.send_json, ws.send_bytes, create, voice, _save_coach, model=settings.assistant_model)
+    await ws.send_json({"type": "state", "value": "ready"})
+    try:
+        while True:
+            msg = await ws.receive()
+            if msg["type"] == "websocket.disconnect":
+                break
+            if msg.get("bytes"):
+                live.hear(msg["bytes"])
+                continue
+            try:
+                data = json.loads(msg.get("text") or "{}")
+            except ValueError:
+                continue
+            kind = data.get("type")
+            if kind == "start":
+                await live.on_start()
+            elif kind == "text":
+                await live.on_text(str(data.get("text", "")))
+            elif kind == "interrupt":
+                await live.on_interrupt(str(data.get("heard", "")))
+            elif kind == "end":
+                await live.on_end()
+    except WebSocketDisconnect:
+        pass
+    finally:
+        await live.close()

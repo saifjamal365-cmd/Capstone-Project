@@ -154,6 +154,56 @@ Admin (browser) → Next.js server action (admin only) → POST /assistant/chat 
   set up. A free Groq account has rate limits (about 30 requests and 8,000 tokens a minute for this model); when
   they are reached the page asks to try again in a minute.
 
+### Interview Coach (voice agent)
+
+Coach (top menu) lets a member practise a job interview **by talking**. The member picks the language
+(English or Arabic; the page recommends English), a coach (each has its own fixed voice and style) and the job.
+The coach is an **agent**, not a script: it reads the member's profile and what HTU people in that job really
+do, then decides every question itself, follows up on vague answers and digs into weak points.
+
+```
+Browser: microphone → Silero VAD (speech detection, runs in the page) finds where an answer starts and ends
+   │  each piece of speech as a 16 kHz WAV, over a WebSocket (/coach/live, one-time ticket)
+   ▼
+AI service: Whisper large-v3-turbo (speech → text, on Groq)
+   → interviewer agent: GPT-OSS 120B with tools → a short spoken reply (1–3 sentences)
+   → Orpheus (text → speech, on Groq): the reply is cut into sentences; all are voiced at the same time,
+     and the first sentence is sent alone so the coach starts talking sooner
+   │  text + voice, sentence by sentence
+   ▼
+Browser plays it. If the member starts talking, the voice stops at once (barge-in) and the agent is told
+what was heard. Meanwhile a second agent (the evaluator) scores each answer in the background.
+End → final report (scores, speaking speed, filler words, strengths, what to practise) → coach_sessions.
+```
+
+| Coach | Language | Voice (Orpheus) | Style |
+|---|---|---|---|
+| Hannah | English | hannah | friendly HR interviewer |
+| Troy | English | troy | tough technical interviewer |
+| Daniel | English | daniel | hiring manager, a mix |
+| Noura | Arabic | noura | friendly HR interviewer |
+| Fahad | Arabic | fahad | tough technical interviewer |
+| Lulwa | Arabic | lulwa | hiring manager, a mix |
+
+Agent tools: `get_candidate_profile`, `role_insights` (what HTU people with that job title list as skills),
+`get_interview_notes` (the evaluator's notes so far), `end_interview`.
+
+**Why this design (a "cascade": speech → text → LLM → speech).** We compared it with speech-to-speech models.
+Speech-to-speech is a little faster, but the cascade is the common choice for agents that use tools: every step
+can be checked, the transcript is exact, and each part can be swapped. To keep it fast we stream: the VAD ends a
+turn after 0.8 s of silence, the system prompt stays the same all session (Groq reuses it from cache), and voicing
+starts with the first sentence. In our tests the coach starts answering about **1.1–2.4 s** after the member stops.
+
+- **Same voice all session.** The coach's voice is fixed when the session starts. If Groq's voice ever fails,
+  the rest of the session uses the browser's own voice (same language and gender) instead of mixing voices.
+- **Privacy.** Audio is never saved: only the text transcript, the scores and the report, in `coach_sessions`,
+  which only the member can read or delete (not even admins). At most 5 sessions per member a day.
+- **Arabic.** The coach speaks clear Modern Standard Arabic; the Arabic voice has a Saudi accent and is a Groq
+  preview model, and speech recognition is more accurate in English. That is why the page recommends English.
+- Needs `GROQ_API_KEY`. A free Groq account allows only about 100 voice requests a day (each coach reply is
+  1–3 of them); for demos use Groq's Developer plan (about $0.04 per 10-minute interview). `COACH_ORIGINS` lists
+  the website addresses allowed to open the live connection.
+
 ### Similar questions in Q&A
 
 - **While a member types a new question** (Q&A page), the website waits until they stop typing and asks

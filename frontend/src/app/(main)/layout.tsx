@@ -59,6 +59,7 @@ const MENU: { href: string; label: string; icon: IconName; mobileOnly?: boolean 
   { href: "/profile/edit", label: "Edit profile", icon: "edit" },
   { href: "/progress", label: "My progress", icon: "trend" },
   { href: "/path", label: "Path to your goal", icon: "rocket" },
+  { href: "/coach", label: "Interview Coach", icon: "mic" },
   { href: "/insights", label: "Career insights", icon: "chart" },
   { href: "/mentors", label: "Mentors", icon: "compass", mobileOnly: true },
   { href: "/questions", label: "Q&A", icon: "help", mobileOnly: true },

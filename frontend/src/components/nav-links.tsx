@@ -11,6 +11,7 @@ const LINKS: { href: string; label: string; icon: IconName; count?: keyof NavCou
   { href: "/people", label: "People", icon: "people" },
   { href: "/mentors", label: "Mentors", icon: "compass", wide: true },
   { href: "/questions", label: "Q&A", icon: "help", wide: true },
+  { href: "/coach", label: "Coach", icon: "mic", wide: true },
   { href: "/messages", label: "Messages", icon: "message", count: "messages" },
   { href: "/notifications", label: "Alerts", icon: "bell", count: "notifications" },
 ];

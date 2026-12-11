@@ -140,3 +140,29 @@ def save_insights(dsn: str, members: dict, admin: dict) -> None:
     with psycopg.connect(dsn, connect_timeout=5) as conn, conn.transaction():
         conn.execute(sql, ("members", json.dumps(members)))
         conn.execute(sql, ("admin", json.dumps(admin)))
+
+
+# ---------- Interview Coach ----------
+
+def coach_sessions_today(dsn: str, profile_id: str) -> int:
+    with psycopg.connect(dsn, connect_timeout=5) as conn:
+        return conn.execute("select count(*) from coach_sessions where profile_id = %s "
+                            "and created_at > now() - interval '1 day'", (profile_id,)).fetchone()[0]
+
+
+def create_coach_session(dsn: str, profile_id: str, coach: str, language: str, role: str, minutes: int) -> str:
+    with psycopg.connect(dsn, connect_timeout=5) as conn, conn.transaction():
+        row = conn.execute("insert into coach_sessions (profile_id, coach, language, target_role, minutes) "
+                           "values (%s, %s, %s, %s, %s) returning id", (profile_id, coach, language, role, minutes))
+        return str(row.fetchone()[0])
+
+
+def save_coach_session(dsn: str, session_id: str, status: str, transcript: list, notes: list, speech: list,
+                       report: dict | None) -> None:
+    """Only text is saved: what was said, the notes, speaking measures and the report (never the audio)."""
+    with psycopg.connect(dsn, connect_timeout=5) as conn, conn.transaction():
+        conn.execute("update coach_sessions set status = %s, transcript = %s, notes = %s, speech = %s, report = %s, "
+                     "ended_at = now() where id = %s",
+                     (status, json.dumps(transcript, ensure_ascii=False), json.dumps(notes, ensure_ascii=False),
+                      json.dumps(speech, ensure_ascii=False),
+                      json.dumps(report, ensure_ascii=False) if report is not None else None, session_id))
