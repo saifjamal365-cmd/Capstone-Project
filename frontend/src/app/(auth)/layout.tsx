@@ -8,7 +8,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
   return (
     <div className="flex min-h-screen flex-col bg-surface lg:flex-row">
       <div className="flex flex-1 flex-col px-6 py-8 sm:px-12">
-        <Link href="/welcome" aria-label="HTU NEXTSTEP: about the platform" className="self-start">
+        <Link href="/" aria-label="HTU NEXTSTEP: about the platform" className="self-start">
           <Logo />
         </Link>
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-10">{children}</div>
