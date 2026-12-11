@@ -26,13 +26,15 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // Everything except the sign-in pages needs a signed-in member.
+  // Everything except the welcome and sign-in pages needs a signed-in member.
   const path = request.nextUrl.pathname;
   const isAuthPage = path === "/login" || path === "/signup";
   if (path.startsWith("/auth/")) return response; // the email confirmation link
   if (path === "/forgot-password") return response; // open whether signed in or not
-  if (!user && !isAuthPage) return redirectKeepingCookies(request, response, "/login");
-  if (user && isAuthPage) return redirectKeepingCookies(request, response, "/");
+  const isWelcome = path === "/welcome"; // the public front door
+  if (!user && path === "/") return redirectKeepingCookies(request, response, "/welcome");
+  if (!user && !isAuthPage && !isWelcome) return redirectKeepingCookies(request, response, "/login");
+  if (user && (isAuthPage || isWelcome)) return redirectKeepingCookies(request, response, "/");
   return response;
 }
 

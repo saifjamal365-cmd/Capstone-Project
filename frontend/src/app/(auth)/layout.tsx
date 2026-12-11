@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import { Logo } from "@/components/icons";
 import { ThemeSwitch } from "@/components/theme-switch";
 
@@ -7,7 +8,9 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
   return (
     <div className="flex min-h-screen flex-col bg-surface lg:flex-row">
       <div className="flex flex-1 flex-col px-6 py-8 sm:px-12">
-        <Logo />
+        <Link href="/welcome" aria-label="HTU NEXTSTEP: about the platform" className="self-start">
+          <Logo />
+        </Link>
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-10">{children}</div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-muted">Al Hussein Technical University · Student capstone project</p>
