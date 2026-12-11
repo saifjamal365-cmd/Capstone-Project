@@ -38,7 +38,7 @@ const JOURNEY = [
   { stage: "Graduate", text: "Keep the same profile and help the next students." },
 ];
 
-/** The public front door: what HTU NEXTSTEP is, before anyone signs in. Signed-in people go straight to their feed. */
+/** The public front door, shown at the main address (/) to anyone not signed in (see proxy.ts). Signed-in people get their feed there. */
 export default function WelcomePage() {
   return (
     <div className="flex min-h-screen flex-col bg-surface">
