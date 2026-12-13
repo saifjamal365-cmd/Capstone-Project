@@ -8,6 +8,7 @@ import { EmptyState, PageHeader } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { timeAgo } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import type { PrivateFields } from "@/lib/types";
 import type { Stage } from "@/lib/types";
 import { reviewAccount } from "../actions";
 
@@ -44,12 +45,21 @@ async function Queue() {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, full_name, headline, stage, major, graduation_year, verification, university_email, verified_alt_email, linkedin_url, sources, created_at")
+    .select("id, full_name, headline, stage, major, graduation_year, verification, sources, created_at")
     .in("verification", ["pending", "flagged"])
     .not("auth_user_id", "is", null)
     .order("created_at");
   if (error) throw new Error(error.message);
-  const rows = (data ?? []) as Row[];
+  const base = (data ?? []) as Omit<Row, "university_email" | "verified_alt_email" | "linkedin_url">[];
+  // Emails are private: only the owner and admins can read them, through profile_private().
+  const { data: priv } = base.length ? await supabase.rpc("profile_private", { targets: base.map((p) => p.id) }) : { data: [] };
+  const extra = new Map(((priv ?? []) as PrivateFields[]).map((x) => [x.id, x]));
+  const rows: Row[] = base.map((p) => ({
+    ...p,
+    university_email: extra.get(p.id)?.university_email ?? null,
+    verified_alt_email: extra.get(p.id)?.verified_alt_email ?? null,
+    linkedin_url: extra.get(p.id)?.linkedin_url ?? null,
+  }));
   if (!rows.length) return <div className="card"><EmptyState icon="check" title="All done" text="No accounts are waiting for review." /></div>;
 
   return (

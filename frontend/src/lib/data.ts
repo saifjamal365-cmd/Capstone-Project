@@ -2,7 +2,7 @@
 import { POST_MEDIA_BUCKET } from "@/lib/attachments";
 import { createClient } from "@/lib/supabase/server";
 import { currentRole } from "@/lib/format";
-import type { CurrentRole, Experience, FullProfile, MyProfile, ProfileSummary, Stage } from "@/lib/types";
+import type { CurrentRole, Experience, FullProfile, MyProfile, PrivateFields, ProfileSummary, Stage } from "@/lib/types";
 
 const SUMMARY = "id, full_name, headline, stage, major, graduation_year";
 const EXP_LITE = "experiences(title, type, start_date, end_date, companies(name))";
@@ -47,18 +47,28 @@ export async function getProfile(id: string): Promise<FullProfile | null> {
       limited: true,
     };
   }
-  const { data } = await supabase
+  const [{ data }, { data: priv }] = await Promise.all([
+    supabase
     .from("profiles")
     .select(
-      `${SUMMARY}, bio, linkedin_url, auth_user_id, open_to_mentor, seeking_mentor, mentor_topics, career_goal, verification, restricted,
+      `${SUMMARY}, auth_user_id, open_to_mentor, seeking_mentor, mentor_topics, verification, restricted,
        experiences(id, title, type, start_date, end_date, description, companies(name)),
        projects(id, title, description, technologies),
        milestones(id, type, title, description, happened_on),
        profile_skills(skills(name))`,
     )
     .eq("id", id)
-    .maybeSingle();
-  return data as FullProfile | null;
+    .maybeSingle(),
+    supabase.rpc("profile_private", { targets: [id] }),
+  ]);
+  if (!data) return null;
+  const extra = ((priv ?? []) as PrivateFields[])[0];
+  return {
+    ...data,
+    bio: extra?.bio ?? null,
+    linkedin_url: extra?.linkedin_url ?? null,
+    career_goal: extra?.career_goal ?? null,
+  } as unknown as FullProfile;
 }
 
 export type PeopleFilters = {

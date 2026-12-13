@@ -303,8 +303,10 @@ def coach_start(req: CoachRequest, x_service_key: str = Header(default="")) -> d
     now = time.monotonic()
     for old in [k for k, v in _coach_waiting.items() if now - v.started > 900]:
         _coach_waiting.pop(old, None)
+    # other members count only through what any member may see (restricted profiles: basics only)
     _coach_waiting[session_id] = coach.Session(id=session_id, profile_id=member, coach=c, role=role,
-                                               minutes=req.minutes, person=me, people=people)
+                                               minutes=req.minutes, person=me,
+                                               people=[public_view(p) for p in people])
     return {"session_id": session_id, "ticket": coach.sign_ticket(session_id, settings.service_key),
             "coach": {"id": c.id, "name": c.name, "language": c.language, "gender": c.gender}}
 
