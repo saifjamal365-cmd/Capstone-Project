@@ -292,8 +292,8 @@ How to use query_data:
 - For employment questions use career_paths, or experiences with is_work = true. For "how long after graduating"
   use months_to_graduate_job and give the median (percentile_cont(0.5)) and how many people it is based on.
 - If a query fails, read the error, fix the SQL and try again (at most twice). If it still fails, say so.
-- Give "purpose" in a few plain words; the admin sees it with the query. In the answer, use plain words, never
-  view or column names.
+- Give "purpose" in a few plain words (it is kept in the admin log with the query). In the answer, use plain
+  words, never view, column or tool names, and never show SQL.
 - Private on purpose: message text and who talks to whom, who practised with the Interview Coach and their
   results, and who asked an anonymous question. Only counts exist for messages and coach sessions. Never try to
   work these out; if asked, say they are private.

@@ -3,9 +3,8 @@
 import { requireAdmin } from "@/lib/auth";
 
 export type ChatTurn = { role: "user" | "assistant"; content: string };
-export type AssistantStep = { tool: string; args: Record<string, unknown>; result: string };
 export type AssistantAnswer =
-  | { reply: string; steps: AssistantStep[]; people: { id: string; name: string }[] }
+  | { reply: string; people: { id: string; name: string }[] }
   | { error: string };
 
 /**
@@ -34,8 +33,9 @@ export async function askAssistant(turns: ChatTurn[]): Promise<AssistantAnswer> 
       const detail = ((await res.json().catch(() => null)) as { detail?: unknown } | null)?.detail;
       return { error: typeof detail === "string" ? detail : `The assistant answered with an error (${res.status}).` };
     }
+    // The steps (tools and SQL) stay on the server: the AI service keeps them in the admin log only.
     const body = (await res.json()) as Extract<AssistantAnswer, { reply: string }>;
-    return { reply: body.reply, steps: body.steps ?? [], people: body.people ?? [] };
+    return { reply: body.reply, people: body.people ?? [] };
   } catch {
     return { error: "The AI service could not be reached. Is it running?" };
   }

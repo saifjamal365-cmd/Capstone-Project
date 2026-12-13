@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/icons";
-import { askAssistant, type AssistantStep, type ChatTurn } from "./actions";
+import { askAssistant, type ChatTurn } from "./actions";
 
-type Turn = ChatTurn & { steps?: AssistantStep[]; people?: { id: string; name: string }[]; error?: boolean };
+type Turn = ChatTurn & { people?: { id: string; name: string }[]; error?: boolean };
 
 const EXAMPLES = [
   "Where is Demo Graduate now?",
@@ -17,27 +17,6 @@ const EXAMPLES = [
   "Who are the most active mentors, and in which majors?",
   "How many new members joined each month?",
 ];
-
-// What each tool did, in plain words, shown under the answer so the admin can see where it came from.
-const STEP_LABEL: Record<string, string> = {
-  find_person: "Searched names",
-  get_person: "Opened profile",
-  search_people: "Listed people",
-  count_people: "Counted people",
-  top_skills: "Checked skills",
-  overview: "Looked at the overview",
-  describe_data: "Checked what data exists",
-  query_data: "Queried the data",
-};
-
-function stepText(s: AssistantStep) {
-  if (s.tool === "query_data") return `${STEP_LABEL.query_data}: ${String(s.args.purpose ?? "")} → ${s.result}`;
-  const shown = Object.entries(s.args)
-    .filter(([k]) => k !== "person_id" && k !== "limit")
-    .map(([k, v]) => (k === "name" ? `"${v}"` : `${k.replace(/_/g, " ")}: ${v}`))
-    .join(", ");
-  return `${STEP_LABEL[s.tool] ?? s.tool}${shown ? ` (${shown})` : ""} → ${s.result}`;
-}
 
 export function AssistantChat() {
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -61,7 +40,7 @@ export function AssistantChat() {
         ...now,
         "error" in answer
           ? { role: "assistant", content: answer.error, error: true }
-          : { role: "assistant", content: answer.reply.replace(/\*\*/g, ""), steps: answer.steps, people: answer.people },
+          : { role: "assistant", content: answer.reply.replace(/\*\*/g, ""), people: answer.people },
       ]);
     });
   }
@@ -105,25 +84,6 @@ export function AssistantChat() {
                     </Link>
                   ))}
                 </div>
-              )}
-              {!!t.steps?.length && (
-                <details className="text-xs text-muted">
-                  <summary className="cursor-pointer select-none">
-                    How I found this ({t.steps.length} {t.steps.length === 1 ? "step" : "steps"})
-                  </summary>
-                  <ol className="mt-1 list-decimal space-y-0.5 pl-5">
-                    {t.steps.map((s, j) => (
-                      <li key={j}>
-                        {stepText(s)}
-                        {typeof s.args.sql === "string" && (
-                          <pre className="mt-0.5 overflow-x-auto rounded bg-surface-2 p-2 font-mono text-[11px] whitespace-pre-wrap">
-                            {s.args.sql}
-                          </pre>
-                        )}
-                      </li>
-                    ))}
-                  </ol>
-                </details>
               )}
             </div>
           ),
