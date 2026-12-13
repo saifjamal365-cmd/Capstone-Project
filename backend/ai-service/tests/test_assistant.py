@@ -193,3 +193,89 @@ def test_every_tool_has_a_valid_schema():
     for t in assistant.TOOLS:
         params = t["function"]["parameters"]
         assert params["type"] == "object" and set(params["required"]) <= set(params["properties"])
+
+
+# ---------- names in other spellings, notes and retries ----------
+
+SAIFS = [person("n1", "Saif Damra"), person("n2", "Seif Hamadah", stage="student"), person("n3", "Sayf Ali"),
+         person("n4", "Omar Saifan"), person("n5", "Safa Nasser"), person("n6", "Sufyan Hadi")]
+
+
+def test_find_person_understands_arabic_and_other_spellings():
+    found = run_tool("find_person", {"name": "سيف"}, SAIFS)
+    assert {p["name"] for p in found["people"]} == {"Saif Damra", "Seif Hamadah", "Sayf Ali"}
+    assert found["total"] == 3 and all(p["match"] == "similar spelling" for p in found["people"])
+    found = run_tool("find_person", {"name": "Saif"}, SAIFS)
+    assert [p["name"] for p in found["people"]][:2] == ["Saif Damra", "Omar Saifan"]   # as written first
+    assert {p["name"] for p in found["people"]} == {"Saif Damra", "Omar Saifan", "Seif Hamadah", "Sayf Ali"}
+    assert "Include them" in found["note"]                                              # Safa and Sufyan are not Saif
+    assert [p["name"] for p in run_tool("find_person", {"name": "سيف حمادة"}, SAIFS)["people"]] == ["Seif Hamadah"]
+
+
+def test_spellings_that_sound_alike():
+    alike = [("محمد", "Mohammad"), ("Muhammed", "Mohamed"), ("عبدالله", "Abdullah"), ("Abdalla", "Abdullah"),
+             ("حمادة", "Hamadah"), ("خالد", "Khaled"), ("علي", "Ali"), ("Abdel", "Abdelrahman"),
+             ("يوسف", "Yousef"), ("Yousif", "Yusuf"), ("وائل", "Wael"), ("أيمن", "Ayman")]
+    different = [("Saif", "Safa"), ("Saif", "Sufyan"), ("Ahmad", "Mohammad"), ("سيف", "Saifan"),
+                 ("Saif", "Yousef"), ("سيف", "يوسف"), ("سيف", "Yousif")]
+    assert all(assistant._sounds_alike(a, b) for a, b in alike)
+    assert not any(assistant._sounds_alike(a, b) for a, b in different)
+
+
+def test_name_search_lists_many_matches_and_says_how_many():
+    many = [person(f"m{i}", f"Mohammad Person{i}") for i in range(20)]
+    found = run_tool("find_person", {"name": "محمد"}, many)
+    assert found["total"] == 20 and found["shown"] == len(found["people"]) == assistant.NAME_LIMIT
+    assert "family name" in found["note_more"]
+
+
+def test_answers_keep_hidden_notes_that_the_next_question_sees():
+    fake = script(NS(content=None, tool_calls=[call("c1", "find_person", {"name": "Saif"})]),
+                  NS(content="I found 4 people named Saif. Which one?", tool_calls=None))
+    r = run([{"role": "user", "content": "Where is Saif?"}], SAIFS, fake, today=TODAY)
+    assert r.notes.startswith("find_person(name=Saif) -> 4 found [Saif Damra=n1, Omar Saifan=n4")
+    fake = script(NS(content="Saif Damra is a graduate.", tool_calls=None))
+    run([{"role": "user", "content": "Where is Saif?"}, {"role": "assistant", "content": r.text, "notes": r.notes},
+         {"role": "user", "content": "Saif Damra"}], SAIFS, fake, today=TODAY)
+    sent = fake.sent[0]["messages"]
+    assert sent[2] == {"role": "assistant", "content": r.text + f"\n\n[Notes: {r.notes}]"}
+    assert all(set(m) == {"role", "content"} for m in sent[1:])
+
+
+def test_a_rejected_tool_call_is_retried_once_with_the_reason():
+    calls = []
+
+    def create(**kw):
+        calls.append(kw)
+        if len(calls) == 1:
+            raise RuntimeError("Error code: 400 - Tool call validation failed: /stage expected string, got null")
+        return NS(choices=[NS(message=NS(content="There are 4 people.", tool_calls=None))])
+    r = run([{"role": "user", "content": "How many?"}], PEOPLE, create, today=TODAY)
+    assert r.text == "There are 4 people." and "rejected" in calls[1]["messages"][-1]["content"]
+
+    def other(**kw):
+        raise RuntimeError("rate limited")
+    try:
+        run([{"role": "user", "content": "How many?"}], PEOPLE, other, today=TODAY)
+        raise AssertionError("other errors must not be swallowed")
+    except RuntimeError as e:
+        assert "rate limited" in str(e)
+
+
+def test_optional_tool_fields_may_be_null():
+    for t in assistant.TOOLS:
+        params = t["function"]["parameters"]
+        for name, prop in params["properties"].items():
+            if name not in params["required"]:
+                assert "null" in prop["type"] and (None in prop["enum"] if "enum" in prop else True)
+    assert run_tool("count_people", {"stage": None, "major": None}, PEOPLE)["count"] == 4
+
+
+def test_notes_handle_tools_whose_people_is_a_number_and_majors_skip_unknown():
+    many = [*PEOPLE, person("u1", "No Major", major=None)]
+    out = run_tool("count_people", {"group_by": "major"}, many)
+    assert out["different_values"] == 2 and {"value": "unknown", "count": 1} in out["groups"]
+    fake = script(NS(content=None, tool_calls=[call("c1", "top_skills", {"limit": 2})]),
+                  NS(content="Python is the most common skill.", tool_calls=None))
+    r = run([{"role": "user", "content": "Top skills?"}], PEOPLE, fake, today=TODAY)
+    assert r.notes == "top_skills(limit=2) -> 2 skills"

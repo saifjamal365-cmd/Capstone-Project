@@ -35,8 +35,10 @@ from .insights import FIELDS, OTHER, ROLES, WORK, is_student_activity, job_field
 from .matching import Experience, Person
 
 MODEL = "openai/gpt-oss-120b"
-MAX_STEPS = 10           # tool calls per question before the agent must answer
+MAX_STEPS = 12           # tool calls per question before the agent must answer
+REASONING = "medium"     # GPT-OSS reasoning effort for the agent
 LIST_LIMIT = 25          # most people a list returns
+NAME_LIMIT = 15          # most people a name search lists
 GROUP_LIMIT = 15         # most groups a split returns
 FIELD_NAMES = list(dict.fromkeys(name for name, _ in FIELDS)) + [OTHER]
 ROLE_IDS = [rid for rid, _, _ in ROLES]
@@ -99,30 +101,82 @@ def _full(p: Person) -> dict:
 # ---------- names ----------
 
 def _fold(text: str) -> list[str]:
-    """Lower case, no accents, words only ("Al-Hussein" -> ["al", "hussein"])."""
-    t = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode() or (text or "")
-    return re.findall(r"\w+", t.lower())
+    """Lower case words without accents ("Al-Hussein" -> ["al", "hussein"]); Arabic words are kept as they are."""
+    out = []
+    for word in re.findall(r"\w+", (text or "").lower()):
+        latin = unicodedata.normalize("NFKD", word).encode("ascii", "ignore").decode()
+        out.extend(re.findall(r"\w+", latin) if re.search(r"[a-z]", latin) else [word])
+    return out
 
 
-def _name_matches(query: str, people: list[Person]) -> tuple[list[Person], bool]:
-    """People whose name has every word of the query (as the start of a word). If none, close spellings."""
+# Names are written many ways: in Arabic (سيف), or in Latin letters (Saif, Seif, Sayf, Sief). A name's "sound" keeps
+# its consonants, mapped the same way for both scripts, and how it ends (vowel, consonant, or h-like), so
+# سيف = Saif = Seif = Sayf, محمد = Mohammad = Muhammed, عبدالله = Abdullah = Abdalla, حمادة = Hamadah = Hamada,
+# but Saif is not Safa (صفا).
+_ARABIC = {"ب": "b", "ت": "t", "ث": "t", "ج": "j", "ح": "h", "خ": "k", "د": "d", "ذ": "d", "ر": "r", "ز": "z",
+           "س": "s", "ش": "s", "ص": "s", "ض": "d", "ط": "t", "ظ": "d", "غ": "j", "ف": "f", "ق": "k", "ك": "k",
+           "ل": "l", "م": "m", "ن": "n", "ه": "h", "ة": "h"}     # vowels, hamza and ع are left out, like in Latin spellings
+_LATIN = (("kh", "k"), ("gh", "j"), ("sh", "s"), ("th", "t"), ("dh", "d"), ("ph", "f"), ("ck", "k"), ("q", "k"),
+          ("c", "k"), ("g", "j"), ("x", "ks"))
+
+
+def _sound(word: str) -> tuple[str, str]:
+    """(consonants, ending) where ending is "v" (vowel), "h" (h-like: could be either) or "c" (consonant)."""
+    w = word.lower()
+    if any("\u0600" <= ch <= "\u06ff" for ch in w):
+        end = "v" if w[-1] in "اىيو" else "h" if w[-1] in "ةهح" else "c"
+        first = {"ي": "y", "و": "w"}.get(w[0], "")        # a first ي / و is a letter (يوسف, وائل), later a vowel
+        w = first + "".join(_ARABIC.get(ch, "") for ch in w[bool(first):])
+    else:
+        end = "v" if w[-1] in "aeiouy" else "h" if w[-1] == "h" else "c"
+        for a, b in _LATIN:
+            w = w.replace(a, b)
+        w = w[0] + re.sub(r"[aeiouyw'\d_]", "", w[1:]) if w[0] in "yw" else re.sub(r"[aeiouyw'\d_]", "", w)
+    return re.sub(r"(.)\1+", r"\1", w), end
+
+
+def _sounds_alike(q: str, n: str) -> bool:
+    (cq, eq), (cn, en) = _sound(q), _sound(n)
+    if not cq:
+        return False
+    if len(cq) >= 3 and cn.startswith(cq) and len(cn) > len(cq) + 1:      # "Abdel" ~ "Abdelrahman"
+        return True
+    same = cq == cn or cq + "h" == cn or cq == cn + "h"                    # a final h may be written or not
+    return same and (eq == en or "h" in (eq, en))
+
+
+def _word_match(q: str, n: str) -> str | None:
+    """'exact' when the name word starts with the query word, 'similar' when they only sound alike."""
+    if n.startswith(q):
+        return "exact"
+    return "similar" if _sounds_alike(q, n) else None
+
+
+def _name_matches(query: str, people: list[Person]) -> tuple[list[tuple[Person, str]], bool]:
+    """People whose name has every word of the query, as written or in another spelling (Arabic included).
+    Returns (person, "exact" | "similar spelling") pairs, exact ones first. If none, close spellings (typos)."""
     words = _fold(query)
     if not words:
         return [], False
-    exact = [p for p in people if all(any(n.startswith(w) for n in _fold(p.full_name)) for w in words)]
-    if exact:
-        # People whose name starts with the query come first ("Abdullah Khaled" before "Mohammad Abdullah").
-        exact.sort(key=lambda p: not all(n.startswith(w) for n, w in zip(_fold(p.full_name), words)))
-        return exact, False
+    found = []
+    for p in people:
+        names = _fold(p.full_name)
+        kinds = [next((k for k in (_word_match(w, n) for n in names) if k == "exact"), None)
+                 or next((k for k in (_word_match(w, n) for n in names) if k), None) for w in words]
+        if all(kinds):
+            starts = all(_word_match(w, n) for n, w in zip(names, words))
+            found.append((p, "exact" if all(k == "exact" for k in kinds) else "similar spelling", starts))
+    if found:
+        # Exact spellings first; then people whose name starts with the query ("Saif Damra" before "Omar Saifan").
+        found.sort(key=lambda t: (t[1] != "exact", not t[2], t[0].full_name))
+        return [(p, k) for p, k, _ in found], False
     close = []
     for p in people:
         names = _fold(p.full_name)
         if all(any(difflib.SequenceMatcher(None, w, n).ratio() >= 0.8 for n in names) for w in words):
-            close.append(p)
+            close.append((p, "similar spelling"))
     return close, True
 
-
-# ---------- filters ----------
 
 def _filter(people: list[Person], f: dict) -> list[Person]:
     out = people
@@ -185,16 +239,28 @@ _FILTERS = {
 }
 
 
+def _nullable(prop: dict) -> dict:
+    """An optional field the model may also send as null."""
+    out = {**prop, "type": [prop["type"], "null"]}
+    if "enum" in prop:
+        out["enum"] = [*prop["enum"], None]
+    return out
+
+
 def _tool(name: str, description: str, properties: dict, required: list[str] | None = None) -> dict:
+    required = required or []
+    props = {k: v if k in required else _nullable(v) for k, v in properties.items()}
     return {"type": "function", "function": {
         "name": name, "description": description,
-        "parameters": {"type": "object", "properties": properties, "required": required or []}}}
+        "parameters": {"type": "object", "properties": props, "required": required}}}
 
 
 TOOLS = [
-    _tool("find_person", "Find people by name. Returns everyone whose name matches (up to 10), with stage, major, "
-          "graduation year and what they do now. Use it first for any question about a named person.",
-          {"name": {"type": "string", "description": "First name, or first and family name."},
+    _tool("find_person", "Find people by name. Returns everyone whose name matches (up to 15, plus the total), with "
+          "stage, major, graduation year and what they do now. It understands Arabic names and other spellings "
+          "(Saif, Seif, Sayf, سيف). Use it first for any question about a named person.",
+          {"name": {"type": "string", "description": "The name exactly as the admin wrote it (any language). Never "
+                                                     "add or guess words the admin did not write."},
            "stage": _FILTERS["stage"], "graduation_year": _FILTERS["graduation_year"], "major": _FILTERS["major"]},
           ["name"]),
     _tool("get_person", "One person's full professional profile: all jobs and internships with dates, skills, "
@@ -229,12 +295,17 @@ def run_tool(name: str, args: dict, people: list[Person], data: Any = None) -> d
     by_id = {p.id: p for p in people}
     filters = {k: v for k, v in args.items() if k in _FILTERS and v not in (None, "")}
     if name == "find_person":
-        found, similar = _name_matches(str(args.get("name", "")), people)
-        found = _filter(found, filters)
-        found.sort(key=lambda p: p.full_name)
-        out = {"total": len(found), "people": [_brief(p) for p in found[:10]]}
-        if similar:
+        matches, typos = _name_matches(str(args.get("name", "")), people)
+        keep = {p.id for p in _filter([p for p, _ in matches], filters)}
+        matches = [(p, k) for p, k in matches if p.id in keep]
+        out = {"total": len(matches), "shown": min(len(matches), NAME_LIMIT),
+               "people": [{**_brief(p), "match": k} for p, k in matches[:NAME_LIMIT]]}
+        if typos:
             out["note"] = "No exact match; these names are spelled similarly."
+        elif any(k != "exact" for _, k in matches):
+            out["note"] = "Some names are a different spelling of the same name (e.g. Saif / Seif). Include them."
+        if len(matches) > NAME_LIMIT:
+            out["note_more"] = f"Only the first {NAME_LIMIT} are listed; add a family name, stage, major or year."
         return out
     if name == "get_person":
         p = by_id.get(str(args.get("person_id", "")))
@@ -249,6 +320,7 @@ def run_tool(name: str, args: dict, people: list[Person], data: Any = None) -> d
         by = args.get("group_by")
         if by in GROUP_BY:
             groups = Counter(_group_value(p, by) or "unknown" for p in found)
+            out["different_values"] = len([v for v in groups if v != "unknown"])   # "how many majors": not "unknown"
             out["groups"] = [{"value": v, "count": n} for v, n in groups.most_common(GROUP_LIMIT)]
             if len(groups) > GROUP_LIMIT:
                 out["other_groups"] = len(groups) - GROUP_LIMIT
@@ -278,63 +350,99 @@ DATA_RULES = """
 Two kinds of tools:
 - People tools (find_person, get_person, search_people, count_people, top_skills, overview): exact and fast for
   people, their studies, jobs, internships and skills. Always use them for a named person.
-- Community data tools (describe_data, query_data): read-only views of everything else on HTU NEXTSTEP: questions
-  and answers, posts, events, resources, referrals, company tips, mentoring, connections, career paths (first
-  internship, first job, time to first job, internships that became jobs), and activity over time.
+- query_data: one read-only SQL query over the community data listed at the end (questions and answers, posts,
+  events, resources, referrals, company tips, mentoring, connections, career paths, activity over time). Use it
+  for anything the people tools cannot answer, and to double-check or widen a people search.
 
 How to use query_data:
-- Call describe_data once before your first query in a conversation, then use only the views and columns it lists.
-- Write one PostgreSQL SELECT (or WITH ... SELECT). It is read-only and returns at most 200 rows, so count and
-  group in SQL (count, avg, group by, date_trunc('month', ...)) instead of fetching rows to count them yourself.
-  Add order by and a limit for lists.
-- Show names, never ids: join assistant views on member_id (author_id, requester_id, referrer_id, posted_by and
-  uploaded_by are member ids too).
+- Use only the views and columns listed under "Community data". One PostgreSQL SELECT (or WITH ... SELECT). It is
+  read-only and returns at most 200 rows, so count and group in SQL (count, avg, group by,
+  date_trunc('month', ...)) instead of fetching rows to count them yourself. Add order by and a limit for lists.
+- Read the column notes. Where a ready-made column answers the question (a yes/no flag like
+  first_job_at_internship_company, or months_to_graduate_job), use it instead of rebuilding it yourself: it
+  already handles the edge cases.
+- Match text loosely: ILIKE '%zain%' for companies, majors and titles, and try other spellings for names
+  (full_name ILIKE '%saif%' OR full_name ILIKE '%seif%').
+- Show names, never ids: join on member_id (author_id, requester_id, referrer_id, posted_by and uploaded_by are
+  member ids too).
 - For employment questions use career_paths, or experiences with is_work = true. For "how long after graduating"
   use months_to_graduate_job and give the median (percentile_cont(0.5)) and how many people it is based on.
 - If a query fails, read the error, fix the SQL and try again (at most twice). If it still fails, say so.
-- Give "purpose" in a few plain words (it is kept in the admin log with the query). In the answer, use plain
-  words, never view, column or tool names, and never show SQL.
+- Give "purpose" in a few plain words (it is kept in the admin log with the query).
 - Private on purpose: message text and who talks to whom, who practised with the Interview Coach and their
   results, and who asked an anonymous question. Only counts exist for messages and coach sessions. Never try to
   work these out; if asked, say they are private.
 """
 
 
-def system_prompt(today: date, with_data: bool = False) -> str:
+def _schema_text(described: dict) -> str:
+    lines = ["Community data (read-only views for query_data):"]
+    for name, v in described.get("views", {}).items():
+        lines.append(f"- {name}: {v['about']}\n    columns: {v['columns']}")
+    return "\n".join(lines)
+
+
+def system_prompt(today: date, with_data: bool = False, schema: str = "") -> str:
     return f"""You are the Admin Assistant of HTU NEXTSTEP, the career platform of Al Hussein Technical University (HTU).
-You help the HTU careers team understand where HTU students, interns and graduates are and what they do.
-Today is {today:%d %B %Y}.
+You help the HTU careers team understand the HTU community: where students, interns and graduates are, what they
+do, and what happens on the platform. Today is {today:%d %B %Y}.
 
 The data: profiles of HTU students, interns and graduates on HTU NEXTSTEP (imported from public LinkedIn profiles,
 plus members who signed up). Jobs, internships and skills are what people listed; a missing job means "unknown",
 not "unemployed".
 
-How you work:
+How you work (plan, act, check):
+- First work out what the admin wants and which facts you need. Split a question with several parts into steps and
+  get each fact with a tool; lookups that do not depend on each other can go in the same turn.
 - Use the tools for every fact about a person or a number. Never guess, and never use outside knowledge about people.
-- You may call several tools one after another before answering (for example find_person, then get_person).
-- If a name matches more than one person, do not choose: ask a short question back. List every match the tool
-  returned (up to 10, in the tool's order) with stage, major, graduation year and current job, so the admin can
-  pick one. When the admin's next message points to one person in your list, use that person.
-- If a question is unclear (which year? which major?), ask one short question back instead of assuming.
-- If nothing matches, say so, and mention similar names if the tool found any.
+- Check before you answer: does the result fit the question, and do the numbers add up? Rows that are clearly
+  the same thing spelled differently (Al-Hussein / Al-Hussain Technical University) are one: merge them and add
+  their counts. If a search finds nothing,
+  or less than you would expect (one person for a common first name, an empty list), widen it first: another
+  spelling, fewer filters, a looser match, or the other kind of tool. Only then say "none" or "only one".
+- When the admin doubts or follows up ("only him?", "anyone else?", "are you sure?"), do not repeat the same
+  lookup: search wider or another way, and say plainly whether the answer changed.
+- Your earlier answers in this chat may end with [Notes: ...] about how you found them (the admin does not see
+  these). Use them to continue with the same people, filters and queries.
+- If a question is truly unclear, ask one short question back. If a sensible reading exists, use it and state the
+  assumption in a few words.
+
+Names:
+- Give find_person the name exactly as the admin wrote it, in any language. Never add a family name or any word
+  the admin did not write. find_person understands Arabic and other spellings (سيف = Saif = Seif = Sayf); people
+  it marks "similar spelling" are real matches too.
+- If a name matches more than one person, do not choose: list every match (stage, major, graduation year, current
+  job) and ask which one. When the admin's next message points to one person in your list, use that person.
+- Write people's and companies' names exactly as they are in the data (never translate or transliterate them),
+  even when you answer in Arabic.
+
+Facts:
 - "now" is the job or internship listed with no end date. If it is empty, the headline may still say what the
   person does; say that it comes from their headline.
-- Numbers: copy the "count" the tool returned exactly; never count list items yourself. When you give a list
-  of counts, start with one sentence giving that total.
+- Numbers: copy the counts the tools return exactly; never count list items yourself. When you give a list of
+  counts, start with the total.
+- When the admin asks "who" (or "which people"), list the names in this answer with a short detail each, never
+  only a number or an offer to list them. For long lists give the total and the first 25.
 - Never add details the tools did not give (for example "full-time", salaries or reasons).
-- Only answer questions about HTU NEXTSTEP data and HTU careers. Politely decline anything else.
+- You can only read data: you cannot change, send or delete anything. Only answer about HTU NEXTSTEP and HTU
+  careers; politely decline anything else.
 {DATA_RULES if with_data else ""}
 How you write:
-- Short and clear, plain text. Use "- " for lists. No tables, no headings, no bold.
-- Never show internal ids. Dates as month and year (e.g. March 2024).
-"""
+- Answer in the language the admin wrote in (Arabic or English).
+- Lead with the direct answer, then the key details. Short and clear, plain text, "- " for lists. No tables, no
+  headings, no bold.
+- Never show internal ids, SQL, or tool, view, column or field names (not even "now" or "headline": say "no
+  current job is listed"). Dates as month and year (e.g. March 2024).
+- When it helps, end with one short offer of a related thing you can look up.
+{schema}"""
 
 
 @dataclass
 class Reply:
     text: str
     steps: list[dict] = field(default_factory=list)      # tools used: name, arguments, short result
-    people: list[dict] = field(default_factory=list)     # people whose profile was opened: id, name
+    people: list[dict] = field(default_factory=list)     # people whose profile was opened or listed: id, name
+    notes: str = ""                                       # how the answer was found, for the next turns (hidden)
 
 
 def _summary(name: str, result: dict) -> str:
@@ -356,6 +464,20 @@ def _summary(name: str, result: dict) -> str:
     return "done"
 
 
+def _note(step: dict, result: dict) -> str:
+    """One line on how a tool was used, kept with the answer so later questions can build on it."""
+    args = step["args"]
+    if step["tool"] == "query_data":
+        line = f"query_data({args.get('purpose', '')}): {' '.join(str(args.get('sql', '')).split())}"
+    else:
+        line = f"{step['tool']}({', '.join(f'{k}={v}' for k, v in args.items() if v not in (None, ''))})"
+    line += f" -> {step['result']}"
+    found = result.get("people")
+    if isinstance(found, list) and found and isinstance(found[0], dict) and "id" in found[0]:      # who, so get_person can be called directly
+        line += " [" + ", ".join(f"{p.get('name')}={p['id']}" for p in found[:NAME_LIMIT]) + "]"
+    return line
+
+
 def _named_people(result: dict) -> list[tuple[str, str]]:
     """Members a short query result names (member_id + full_name), so the page can link to them."""
     cols = result.get("columns") or []
@@ -365,20 +487,54 @@ def _named_people(result: dict) -> list[tuple[str, str]]:
     return [(str(r[i]), str(r[n])) for r in result["rows"] if r[i] and r[n]]
 
 
+def _history(history: list[dict]) -> list[dict]:
+    """The chat for the model: earlier answers carry their hidden notes."""
+    out = []
+    for t in history:
+        content = t["content"]
+        if t["role"] == "assistant" and t.get("notes"):
+            content += f"\n\n[Notes: {t['notes']}]"
+        out.append({"role": t["role"], "content": content})
+    return out
+
+
+def _ask(create: Callable[..., Any], **kw: Any) -> Any:
+    """One model call. If the provider rejects a malformed tool call, tell the model and try once more."""
+    try:
+        return create(**kw)
+    except Exception as e:  # noqa: BLE001 - provider errors have no common type
+        text = str(e)
+        if "tool call validation failed" not in text.lower() and "failed to call a function" not in text.lower():
+            raise
+        retry = {**kw, "messages": [*kw["messages"], {"role": "system", "content":
+                 "Your last tool call was rejected: " + text[:300] + " Call the tool again with valid arguments "
+                 "(leave out optional fields you do not need)."}]}
+        return create(**retry)
+
+
 def run(history: list[dict], people: list[Person], create: Callable[..., Any], *,
-        today: date | None = None, model: str = MODEL, max_steps: int = MAX_STEPS, data: Any = None) -> Reply:
-    """Answers the last user message. `history` is the chat so far ({"role": "user"|"assistant", "content"}).
-    `create` is the chat-completions call (the Groq client's, or a fake one in the tests)."""
-    messages: list[dict] = [{"role": "system", "content": system_prompt(today or date.today(), data is not None)},
-                            *history]
-    tools = TOOLS + (DATA_TOOLS if data is not None else [])
+        today: date | None = None, model: str = MODEL, max_steps: int = MAX_STEPS, data: Any = None,
+        effort: str = REASONING) -> Reply:
+    """Answers the last user message. `history` is the chat so far ({"role", "content"}, and "notes" on earlier
+    answers). `create` is the chat-completions call (the Groq client's, or a fake one in the tests)."""
+    tools, schema = list(TOOLS), ""
+    if data is not None:
+        described = data.describe()
+        if "views" in described:          # the data map goes in the instructions: no lookup step needed
+            schema = _schema_text(described)
+            tools += [t for t in DATA_TOOLS if t["function"]["name"] == "query_data"]
+        else:
+            tools += DATA_TOOLS
+    messages: list[dict] = [{"role": "system", "content": system_prompt(today or date.today(), data is not None, schema)},
+                            *_history(history)]
     reply = Reply(text="")
     opened: dict[str, str] = {}
+    notes: list[str] = []
     for step in range(max_steps + 1):
         last = step == max_steps
-        msg = create(model=model, messages=messages, tools=tools, tool_choice="none" if last else "auto",
-                     reasoning_effort="medium", include_reasoning=False, max_completion_tokens=2048,
-                     ).choices[0].message
+        msg = _ask(create, model=model, messages=messages, tools=tools, tool_choice="none" if last else "auto",
+                   reasoning_effort=effort, include_reasoning=False, max_completion_tokens=4096,
+                   ).choices[0].message
         calls = list(msg.tool_calls or []) if not last else []
         if not calls:
             reply.text = (msg.content or "").strip() or "Sorry, I could not find an answer. Please ask in another way."
@@ -396,6 +552,7 @@ def run(history: list[dict], people: list[Person], create: Callable[..., Any], *
             except (ValueError, TypeError):
                 args, result = {}, {"error": "The tool arguments were not valid JSON."}
             reply.steps.append({"tool": c.function.name, "args": args, "result": _summary(c.function.name, result)})
+            notes.append(_note(reply.steps[-1], result))
             if c.function.name == "get_person" and "id" in result:
                 opened[result["id"]] = result["name"]
             if c.function.name == "query_data":
@@ -403,4 +560,5 @@ def run(history: list[dict], people: list[Person], create: Callable[..., Any], *
             messages.append({"role": "tool", "tool_call_id": c.id, "name": c.function.name,
                              "content": json.dumps(result, ensure_ascii=False, default=str)})
     reply.people = [{"id": i, "name": n} for i, n in opened.items()]
+    reply.notes = "; ".join(notes)[:3500]
     return reply

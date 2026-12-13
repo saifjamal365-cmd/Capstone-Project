@@ -18,6 +18,16 @@ test.describe("admin", () => {
     }
   });
 
+  test("opens the assistant with the list of saved chats", async ({ page }) => {
+    await page.goto("/admin/assistant");
+    await expect(page.getByText("Ask anything about the HTU NEXTSTEP community")).toBeVisible();
+    const chats = page.getByRole("navigation", { name: "Your chats" });
+    await expect(chats.getByRole("link", { name: "New chat" })).toBeVisible();
+    // a chat that is not yours (or does not exist) opens as a new chat
+    await page.goto("/admin/assistant?chat=00000000-0000-0000-0000-000000000000");
+    await expect(page.getByText("Ask anything about the HTU NEXTSTEP community")).toBeVisible();
+  });
+
   test("finds a member in the member list", async ({ page }) => {
     await page.goto("/admin/users?q=Demo%20Student");
     await expect(page.getByText("Demo Student").first()).toBeVisible();

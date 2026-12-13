@@ -450,4 +450,69 @@ do $$ begin
               and column_name = 'location') then raise exception 'FAIL: member location in the assistant views'; end if;
 end $$;
 
+-- Admin Assistant chat history: each admin sees only their own chats; members see nothing; messages are not edited
+update profiles set role = 'admin' where id = '10000000-0000-0000-0000-00000000000b';
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000b';
+insert into assistant_chats (title) values ('Where is Saif?');
+insert into assistant_chat_messages (chat_id, role, content, notes)
+  select id, 'assistant', 'I found 4 people named Saif.', 'find_person(name=Saif)' from assistant_chats;
+do $$ begin
+  if (select admin_id from assistant_chats) <> my_profile_id() then raise exception 'FAIL: chat owner not set'; end if;
+  begin
+    insert into assistant_chats (admin_id, title) values ('10000000-0000-0000-0000-00000000000c', 'Fake');
+    raise exception 'FAIL: admin made a chat for someone else';
+  exception when insufficient_privilege then null; end;
+  begin
+    update assistant_chat_messages set content = 'changed'; raise exception 'FAIL: message edited';
+  exception when insufficient_privilege then null; end;
+  begin
+    update assistant_chats set admin_id = '10000000-0000-0000-0000-00000000000c'; raise exception 'FAIL: chat handed over';
+  exception when insufficient_privilege then null; end;
+  update assistant_chats set title = 'Saif search';
+end $$;
+reset role;
+update assistant_chats set updated_at = now() - interval '1 day';
+set role authenticated;
+insert into assistant_chat_messages (chat_id, role, content) select id, 'user', 'Anyone else?' from assistant_chats;
+do $$ begin
+  if (select updated_at from assistant_chats) < now() - interval '1 hour' then raise exception 'FAIL: chat date not moved'; end if;
+end $$;
+reset role;
+-- another admin (C) cannot see or add to B's chat; as a member C cannot even start one
+select set_config('test.chat', (select id::text from assistant_chats), false) \g /dev/null
+update profiles set role = 'admin' where id = '10000000-0000-0000-0000-00000000000c';
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000c';
+do $$ begin
+  if exists (select 1 from assistant_chats) or exists (select 1 from assistant_chat_messages) then
+    raise exception 'FAIL: admin reads another admin''s chats'; end if;
+  begin
+    insert into assistant_chat_messages (chat_id, role, content)
+      values (current_setting('test.chat')::uuid, 'user', 'sneaky');
+    raise exception 'FAIL: wrote into another admin''s chat';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+update profiles set role = 'member' where id = '10000000-0000-0000-0000-00000000000c';
+set role authenticated;
+do $$ begin
+  begin
+    insert into assistant_chats (title) values ('Member chat'); raise exception 'FAIL: member started an assistant chat';
+  exception when insufficient_privilege then null; end;
+end $$;
+set test.uid = '00000000-0000-0000-0000-00000000000b';
+reset role;
+update profiles set role = 'member' where id = '10000000-0000-0000-0000-00000000000b';
+set role authenticated;
+do $$ begin
+  if exists (select 1 from assistant_chats) then raise exception 'FAIL: a former admin still reads assistant chats'; end if;
+end $$;
+reset role;
+do $$ begin
+  if (select title from assistant_chats) <> 'Saif search' then raise exception 'FAIL: chat title not renamed'; end if;
+  delete from assistant_chats;
+  if exists (select 1 from assistant_chat_messages) then raise exception 'FAIL: messages kept after the chat was deleted'; end if;
+end $$;
+
 select 'ALL SECURITY TESTS PASSED' as result;
