@@ -37,6 +37,7 @@ async function Profile({ params, searchParams }: PageProps<"/profile/[id]">) {
         {sp.claimed && isMe && (
           <FormSuccess text="This profile is now yours. The HTU NEXTSTEP team will check the claim and verify it soon." />
         )}
+        {sp.imported && isMe && <FormSuccess text="Imported from LinkedIn. You can change anything in Edit profile." />}
         {sp.error === "message" && <FormError error="Could not open the chat. Try again." />}
         <TopCard p={p} me={me} />
         {p.limited && (

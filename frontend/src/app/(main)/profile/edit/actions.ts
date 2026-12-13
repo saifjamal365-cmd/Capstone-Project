@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { requireProfile } from "@/lib/auth";
+import { LINKEDIN_HINT, LINKEDIN_TAKEN, normalizeLinkedIn } from "@/lib/linkedin";
 import { addSkills, splitList } from "@/lib/skills";
 import { createClient } from "@/lib/supabase/server";
 
@@ -31,6 +32,8 @@ export async function saveBasics(form: FormData) {
   if (fullName.length < 3) back("basics", "Please write your full name.");
   if (!STAGES.includes(stage)) back("basics", "Choose your stage.");
   if (year && (year < 2015 || year > 2035)) back("basics", "Graduation year must be between 2015 and 2035.");
+  const linkedin = normalizeLinkedIn(String(form.get("linkedin_url") ?? ""));
+  if (linkedin === false) back("basics", LINKEDIN_HINT);
 
   const supabase = await createClient();
   const { error } = await supabase
@@ -48,9 +51,10 @@ export async function saveBasics(form: FormData) {
       seeking_mentor: form.get("seeking_mentor") === "on",
       mentor_topics: form.getAll("mentor_topics").map(String).slice(0, 10),
       restricted: form.get("restricted") === "on",
+      linkedin_url: linkedin,
     })
     .eq("id", me.id);
-  if (error) back("basics", error.message);
+  if (error) back("basics", error.code === "23505" ? LINKEDIN_TAKEN : error.message);
   back("basics");
 }
 
