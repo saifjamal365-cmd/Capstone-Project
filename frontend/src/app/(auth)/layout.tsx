@@ -18,7 +18,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         </div>
       </div>
 
-      <aside className="relative hidden flex-1 overflow-hidden bg-brand text-white lg:flex lg:flex-col lg:justify-end">
+      <aside className="relative hidden flex-1 overflow-hidden bg-brand-fill text-white lg:flex lg:flex-col lg:justify-end">
         {/* dotted pattern, a nod to the perforated facade of the HTU building */}
         <div
           aria-hidden="true"
@@ -37,7 +37,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           className="absolute top-12 left-12 h-24 w-auto xl:left-16"
         />
         <div className="relative p-12 xl:p-16">
-          <p className="mb-4 inline-block bg-white px-3 py-1 text-sm font-bold text-brand">One HTU journey: student → intern → graduate</p>
+          <p className="mb-4 inline-block bg-white px-3 py-1 text-sm font-bold text-brand-fill">One HTU journey: student → intern → graduate</p>
           <h2 className="max-w-md text-5xl leading-tight font-semibold">Your next step starts with the people who took it.</h2>
           <ul className="mt-8 space-y-3 text-lg text-white/90">
             <li>One profile that grows with you, from first year to first job.</li>

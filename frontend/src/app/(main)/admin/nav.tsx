@@ -30,7 +30,7 @@ export function AdminNav({ review, reports }: { review: number; reports: number 
                 }`}
               >
                 <Icon name={icon} size={16} /> {label}
-                {!!n && <span className="ml-auto rounded-full bg-brand px-1.5 text-xs text-white">{n}</span>}
+                {!!n && <span className="ml-auto rounded-full bg-brand-fill px-1.5 text-xs text-white">{n}</span>}
               </Link>
             </li>
           );

@@ -14,7 +14,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     <>
       <header className="sticky top-0 z-30 border-b border-line bg-surface">
         {/* thin HTU-red line on top */}
-        <div className="h-1 bg-brand" />
+        <div className="h-1 bg-brand-fill" />
         <nav className="mx-auto flex h-14 max-w-6xl items-stretch gap-3 px-4" aria-label="Main">
           <Link href="/" className="flex items-center" aria-label="HTU NEXTSTEP home">
             <Logo compact />

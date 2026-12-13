@@ -135,7 +135,7 @@ async function Progress({ searchParams }: { searchParams: PageProps<"/progress">
             <h2 className="font-bold text-heading">Profile strength</h2>
             <div className="mt-2 flex items-center gap-3">
               <div className="h-2 flex-1 bg-surface-2" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-                <div className="h-2 bg-brand" style={{ width: `${pct}%` }} />
+                <div className="h-2 bg-brand-fill" style={{ width: `${pct}%` }} />
               </div>
               <span className="text-sm font-bold">{pct}%</span>
             </div>
@@ -193,7 +193,7 @@ function StagePath({ stage }: { stage: Stage }) {
             <span className="flex flex-col items-center gap-1">
               <span
                 className={`grid size-11 place-items-center rounded-full border-2 ${
-                  i <= at ? "border-brand bg-brand text-white" : "border-line bg-surface text-muted"
+                  i <= at ? "border-brand bg-brand-fill text-white" : "border-line bg-surface text-muted"
                 }`}
               >
                 <Icon name={i < at ? "check" : icon} size={20} />
@@ -203,7 +203,7 @@ function StagePath({ stage }: { stage: Stage }) {
                 {i === at && <span className="sr-only"> (you are here)</span>}
               </span>
             </span>
-            {i < steps.length - 1 && <span className={`mx-2 mb-6 h-0.5 flex-1 ${i < at ? "bg-brand" : "bg-line"}`} />}
+            {i < steps.length - 1 && <span className={`mx-2 mb-6 h-0.5 flex-1 ${i < at ? "bg-brand-fill" : "bg-line"}`} />}
           </li>
         ))}
       </ol>

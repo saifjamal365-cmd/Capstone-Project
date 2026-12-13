@@ -58,10 +58,10 @@ export function CoachRoom({ firstName, roles }: { firstName: string; roles: stri
               type="button"
               onClick={() => pickLanguage(l)}
               aria-pressed={language === l}
-              className={`rounded-lg border p-3 text-left ${language === l ? "border-brand bg-brand/5" : "border-line hover:border-brand"}`}
+              className={`rounded-lg border p-3 text-left ${language === l ? "border-brand bg-brand-fill/5" : "border-line hover:border-brand"}`}
             >
               <span className="font-bold text-heading">{LANGUAGE_NAMES[l]}</span>
-              {l === "en" && <span className="ml-2 rounded bg-brand px-1.5 py-0.5 text-xs font-bold text-white">Recommended</span>}
+              {l === "en" && <span className="ml-2 rounded bg-brand-fill px-1.5 py-0.5 text-xs font-bold text-white">Recommended</span>}
             </button>
           ))}
         </div>
@@ -78,7 +78,7 @@ export function CoachRoom({ firstName, roles }: { firstName: string; roles: stri
           {coaches.map((c) => (
             <label
               key={c.id}
-              className={`cursor-pointer rounded-lg border p-3 ${coachId === c.id ? "border-brand bg-brand/5" : "border-line hover:border-brand"}`}
+              className={`cursor-pointer rounded-lg border p-3 ${coachId === c.id ? "border-brand bg-brand-fill/5" : "border-line hover:border-brand"}`}
             >
               <input type="radio" name="coach" value={c.id} checked={coachId === c.id} onChange={() => setCoachId(c.id)} className="sr-only" />
               <span className="flex items-center gap-2">
@@ -119,7 +119,7 @@ export function CoachRoom({ firstName, roles }: { firstName: string; roles: stri
                 type="button"
                 onClick={() => setMinutes(m)}
                 aria-pressed={minutes === m}
-                className={`rounded-lg border px-3 py-2 text-sm ${minutes === m ? "border-brand bg-brand/5 font-bold text-heading" : "border-line"}`}
+                className={`rounded-lg border px-3 py-2 text-sm ${minutes === m ? "border-brand bg-brand-fill/5 font-bold text-heading" : "border-line"}`}
               >
                 {m} min
               </button>
@@ -253,7 +253,7 @@ function Room({ coach, role, minutes, url, id }: RoomProps) {
             <div key={i} className={l.who === "me" ? "ml-auto w-fit max-w-[85%]" : "w-fit max-w-[85%]"}>
               <p
                 dir="auto"
-                className={`rounded-lg px-3 py-2 text-sm whitespace-pre-wrap ${l.who === "me" ? "bg-brand text-white" : "border border-line bg-surface-2"}`}
+                className={`rounded-lg px-3 py-2 text-sm whitespace-pre-wrap ${l.who === "me" ? "bg-brand-fill text-white" : "border border-line bg-surface-2"}`}
               >
                 {l.text}
               </p>

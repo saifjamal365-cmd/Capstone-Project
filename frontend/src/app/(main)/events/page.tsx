@@ -89,7 +89,7 @@ async function Calendar({ searchParams }: { searchParams: PageProps<"/events">["
             return (
               <div key={i} className={`min-h-20 border-r border-b border-line p-1 text-xs sm:min-h-24 ${d ? "" : "bg-surface-2/60"} ${(i + 1) % 7 === 0 ? "border-r-0" : ""}`}>
                 {d && (
-                  <span className={`inline-grid size-6 place-items-center font-semibold ${isToday ? "rounded-full bg-brand text-white" : "text-muted"}`}>
+                  <span className={`inline-grid size-6 place-items-center font-semibold ${isToday ? "rounded-full bg-brand-fill text-white" : "text-muted"}`}>
                     {d}
                   </span>
                 )}
@@ -99,7 +99,7 @@ async function Calendar({ searchParams }: { searchParams: PageProps<"/events">["
                       <Link
                         href={`/events/${e.id}`}
                         title={e.title}
-                        className={`block truncate px-1 py-0.5 font-semibold ${e.mine ? "bg-brand text-white" : "bg-brand-soft text-brand"} hover:underline`}
+                        className={`block truncate px-1 py-0.5 font-semibold ${e.mine ? "bg-brand-fill text-white" : "bg-brand-soft text-brand"} hover:underline`}
                       >
                         <span className="hidden sm:inline">{eventDate(e.starts_at, { hour: "2-digit", minute: "2-digit" })} </span>
                         {e.title}
@@ -114,7 +114,7 @@ async function Calendar({ searchParams }: { searchParams: PageProps<"/events">["
         </div>
         <p className="flex gap-4 px-4 py-2 text-xs text-muted">
           <span className="inline-flex items-center gap-1">
-            <span className="size-3 bg-brand" /> You are going
+            <span className="size-3 bg-brand-fill" /> You are going
           </span>
           <span className="inline-flex items-center gap-1">
             <span className="size-3 bg-brand-soft" /> Event
@@ -146,7 +146,7 @@ function EventRow({ e }: { e: EventItem }) {
   return (
     <Link href={`/events/${e.id}`} className="flex gap-3 px-4 py-3 hover:bg-surface-2">
       <span className="flex w-12 shrink-0 flex-col items-center border border-line text-center">
-        <span className="w-full bg-brand text-[10px] font-bold text-white uppercase">{eventDate(e.starts_at, { month: "short" })}</span>
+        <span className="w-full bg-brand-fill text-[10px] font-bold text-white uppercase">{eventDate(e.starts_at, { month: "short" })}</span>
         <span className="py-0.5 text-lg leading-tight font-bold text-heading">{eventDate(e.starts_at, { day: "numeric" })}</span>
       </span>
       <span className="min-w-0 flex-1">

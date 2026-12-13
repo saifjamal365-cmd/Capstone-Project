@@ -64,7 +64,7 @@ function MyCard({ me }: { me: MyProfile }) {
   return (
     <div className="card overflow-hidden">
       <div
-        className="h-16 bg-brand"
+        className="h-16 bg-brand-fill"
         style={{ backgroundImage: "radial-gradient(circle, rgba(255,255,255,.35) 1.2px, transparent 1.4px)", backgroundSize: "14px 14px" }}
       />
       <div className="-mt-8 px-4 pb-4 text-center">
