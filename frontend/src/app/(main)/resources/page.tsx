@@ -61,6 +61,10 @@ async function Library({ searchParams }: { searchParams: PageProps<"/resources">
     profiles: { id: string; full_name: string } | null;
   };
   const rows = (data ?? []) as unknown as Row[];
+  // Files are private to members: each gets a link that works for one hour.
+  const paths = rows.flatMap((r) => (r.file_path ? [r.file_path] : []));
+  const { data: signed } = paths.length ? await supabase.storage.from("resources").createSignedUrls(paths, 3600) : { data: [] };
+  const fileUrl = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]));
   const href = (c: string) => {
     const u = new URLSearchParams();
     if (c) u.set("c", c);
@@ -99,7 +103,7 @@ async function Library({ searchParams }: { searchParams: PageProps<"/resources">
           <ul className="grid gap-3 sm:grid-cols-2">
             {rows.map((r) => {
               const ext = r.file_path?.split(".").pop()?.toLowerCase() ?? "";
-              const url = r.file_path ? supabase.storage.from("resources").getPublicUrl(r.file_path).data.publicUrl : r.link!;
+              const url = r.file_path ? (fileUrl.get(r.file_path) ?? "#") : r.link!;
               return (
                 <li key={r.id} className="card flex flex-col p-4">
                   <div className="flex items-start gap-3">

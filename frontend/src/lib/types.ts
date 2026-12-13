@@ -73,3 +73,15 @@ export type FullProfile = ProfileSummary & {
 
 /** "Data Analyst at Zain" from the current job, if any. */
 export type CurrentRole = { title: string; company: string | null; type: Experience["type"] } | null;
+
+/** What profile_private() returns: the fields other members may not read straight from the profiles table. */
+export type PrivateFields = {
+  id: string;
+  bio: string | null;
+  location: string | null;
+  linkedin_url: string | null;
+  career_goal: string | null;
+  target_roles: string[];
+  university_email: string | null;
+  verified_alt_email: string | null;
+};

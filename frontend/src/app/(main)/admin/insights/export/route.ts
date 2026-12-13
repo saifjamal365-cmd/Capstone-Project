@@ -2,7 +2,11 @@
 import { requireAdmin } from "@/lib/auth";
 import { getInsights, insightRows } from "@/lib/insights";
 
-const cell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+// Company and skill names are typed by members: a cell that starts like a formula (= + - @) is kept as text.
+const cell = (raw: string) => {
+  const v = /^[=+\-@\t\r]/.test(raw) && !/^-?\d+(\.\d+)?%?$/.test(raw) ? `'${raw}` : raw;
+  return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+};
 
 export async function GET() {
   await requireAdmin();

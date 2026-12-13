@@ -90,9 +90,31 @@ reset role;
 update profiles set is_active = false where id = '10000000-0000-0000-0000-00000000000c';
 set role authenticated;
 set test.uid = '00000000-0000-0000-0000-00000000000c';
-update profiles set is_active = true where id = '10000000-0000-0000-0000-00000000000c';
+-- (now refused outright, since a suspended member can no longer write at all; before, the change was ignored)
+do $$ begin
+  update profiles set is_active = true where id = '10000000-0000-0000-0000-00000000000c';
+exception when insufficient_privilege then null; end $$;
 reset role;
 do $$ begin if (select is_active from profiles where id = '10000000-0000-0000-0000-00000000000c') then raise exception 'FAIL: self-reactivation'; end if; end $$;
+-- while suspended, C is locked out of the database (not only the website): no reading, no writing
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000c';
+do $$ begin
+  if exists (select 1 from posts) or exists (select 1 from questions_public) then raise exception 'FAIL: suspended member reads content'; end if;
+  if exists (select 1 from profiles where id <> '10000000-0000-0000-0000-00000000000c') then raise exception 'FAIL: suspended member reads profiles'; end if;
+  if not exists (select 1 from profiles where id = '10000000-0000-0000-0000-00000000000c') then raise exception 'FAIL: suspended member cannot see own profile (needed for the notice)'; end if;
+end $$;
+do $$ begin
+  insert into posts (author_id, body) values ('10000000-0000-0000-0000-00000000000c', 'posting while suspended');
+  raise exception 'FAIL: suspended member posted';
+exception when insufficient_privilege then null; end $$;
+do $$ begin
+  perform start_conversation('10000000-0000-0000-0000-00000000000a');
+  raise exception 'FAIL: suspended member started a chat';
+exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end $$;
+reset role;
+-- an admin lifts the suspension (the later tests use C as a normal member)
+update profiles set is_active = true where id = '10000000-0000-0000-0000-00000000000c';
 
 -- UC-05: B restricts their profile. A (who has a chat with B) still sees it in full; C (no chat) does not.
 set role authenticated;
@@ -104,6 +126,81 @@ set test.uid = '00000000-0000-0000-0000-00000000000c';
 do $$ begin if can_see_full_profile('10000000-0000-0000-0000-00000000000b') then raise exception 'FAIL: restricted profile shown'; end if; end $$;
 set test.uid = '00000000-0000-0000-0000-00000000000b';
 do $$ begin if not can_see_full_profile(my_profile_id()) then raise exception 'FAIL: owner blocked'; end if; end $$;
+reset role;
+
+-- The database itself keeps restricted details and private emails hidden (not only the profile page).
+insert into skills (name) values ('Restricted skill') on conflict do nothing;
+insert into experiences (profile_id, title, type) values ('10000000-0000-0000-0000-00000000000b', 'Hidden job', 'job');
+insert into profile_skills (profile_id, skill_id) select '10000000-0000-0000-0000-00000000000b', id from skills where name = 'Restricted skill';
+update profiles set bio = 'Hidden about', verified_alt_email = 'b.personal@example.com', university_email = 'b@htu.edu.jo'
+ where id = '10000000-0000-0000-0000-00000000000b';
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000c';
+do $$ begin
+  if exists (select 1 from experiences where profile_id = '10000000-0000-0000-0000-00000000000b') then raise exception 'FAIL: restricted experience readable'; end if;
+  if exists (select 1 from profile_skills where profile_id = '10000000-0000-0000-0000-00000000000b') then raise exception 'FAIL: restricted skills readable'; end if;
+  if exists (select 1 from profile_private(array['10000000-0000-0000-0000-00000000000b']::uuid[])) then raise exception 'FAIL: restricted details readable'; end if;
+end $$;
+do $$ begin
+  perform verified_alt_email from profiles where id = '10000000-0000-0000-0000-00000000000b';
+  raise exception 'FAIL: member reads another member''s personal email';
+exception when insufficient_privilege then null; end $$;
+do $$ begin
+  perform bio from profiles limit 1;
+  raise exception 'FAIL: member reads profile details straight from the table';
+exception when insufficient_privilege then null; end $$;
+set test.uid = '00000000-0000-0000-0000-00000000000a';
+do $$ begin
+  if not exists (select 1 from experiences where profile_id = '10000000-0000-0000-0000-00000000000b') then raise exception 'FAIL: chat partner misses experience'; end if;
+  if (select bio from profile_private(array['10000000-0000-0000-0000-00000000000b']::uuid[])) is distinct from 'Hidden about' then raise exception 'FAIL: chat partner misses details'; end if;
+  if (select coalesce(university_email, verified_alt_email) from profile_private(array['10000000-0000-0000-0000-00000000000b']::uuid[])) is not null then raise exception 'FAIL: emails shown to another member'; end if;
+end $$;
+set test.uid = '00000000-0000-0000-0000-00000000000b';
+do $$ begin
+  if (select verified_alt_email from profile_private()) is distinct from 'b.personal@example.com' then raise exception 'FAIL: owner cannot read own email'; end if;
+  update profiles set university_email = 'fake@htu.edu.jo' where id = my_profile_id();
+  if (select university_email from profile_private()) <> 'b@htu.edu.jo' then raise exception 'FAIL: member changed university email'; end if;
+end $$;
+reset role;
+
+-- Updates change only what the feature needs: no swapping who sent a connection request,
+-- and only the person asked can accept a referral.
+insert into connections (requester_id, addressee_id) values ('10000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000c');
+insert into referrals (id, requester_id, referrer_id, position, note) values
+  ('40000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000a', '10000000-0000-0000-0000-00000000000b', 'Data analyst', 'Please refer me');
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000c';
+update connections set requester_id = '10000000-0000-0000-0000-00000000000b', status = 'accepted' where addressee_id = my_profile_id();
+reset role;
+do $$ begin
+  if not exists (select 1 from connections where requester_id = '10000000-0000-0000-0000-00000000000a' and addressee_id = '10000000-0000-0000-0000-00000000000c' and status = 'accepted')
+    then raise exception 'FAIL: connection answer lost'; end if;
+  if exists (select 1 from connections where requester_id = '10000000-0000-0000-0000-00000000000b') then raise exception 'FAIL: connection sender swapped'; end if;
+end $$;
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000a';
+do $$ begin
+  update referrals set status = 'accepted' where id = '40000000-0000-0000-0000-00000000000a';
+  raise exception 'FAIL: asker accepted own referral request';
+exception when raise_exception then if sqlerrm like 'FAIL%' then raise; end if; end $$;
+set test.uid = '00000000-0000-0000-0000-00000000000b';
+update referrals set status = 'accepted', position = 'CEO' where id = '40000000-0000-0000-0000-00000000000a';
+reset role;
+do $$ begin
+  if (select status::text || '/' || position from referrals where id = '40000000-0000-0000-0000-00000000000a') <> 'accepted/Data analyst'
+    then raise exception 'FAIL: referral answer wrong (or position changed)'; end if;
+end $$;
+
+-- Signed-out visitors (the public key) read nothing and call nothing.
+set role anon;
+do $$ begin
+  perform 1 from questions_public;
+  raise exception 'FAIL: signed-out visitor reads questions';
+exception when insufficient_privilege then null; end $$;
+do $$ begin
+  perform name_of('10000000-0000-0000-0000-00000000000b');
+  raise exception 'FAIL: signed-out visitor looks up names';
+exception when insufficient_privilege then null; end $$;
 reset role;
 
 -- Messages: B reacts to A's message; only A can edit or delete it; outsider C can neither react nor see reactions.
