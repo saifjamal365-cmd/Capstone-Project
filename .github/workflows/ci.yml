@@ -31,7 +31,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
-      - run: npx tsc --noEmit
+      - name: Types (Next.js first generates its page types, e.g. PageProps)
+        run: npx next typegen && npx tsc --noEmit
       # the production build runs in the e2e job, against a real local database
 
   ai-service:
