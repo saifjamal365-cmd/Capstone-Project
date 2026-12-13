@@ -168,7 +168,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 function ModeOption({ value, label, checked }: { value: string; label: string; checked: boolean }) {
   return (
-    <label className="cursor-pointer rounded-md px-2 py-1 text-center has-[:checked]:bg-brand has-[:checked]:font-semibold has-[:checked]:text-white">
+    <label className="cursor-pointer rounded-md px-2 py-1 text-center has-[:checked]:bg-brand-fill has-[:checked]:font-semibold has-[:checked]:text-white">
       <input type="radio" name="mode" value={value} defaultChecked={checked} className="sr-only" />
       {label}
     </label>

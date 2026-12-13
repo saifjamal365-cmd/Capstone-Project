@@ -9,8 +9,11 @@
   --text: #161613;        /* HTU heading-primary */
   --heading: #010f1c;     /* HTU common-black-1 (navy black) */
   --muted: #57595f;       /* HTU body text */
-  --brand: #e8343f;       /* HTU red */
+  /* HTU red, a little deeper than the website's #e8343f so red text and white-on-red both pass WCAG AA (4.5:1) */
+  --brand: #d41823;       /* red text, borders, icons */
   --brand-strong: #b92932;/* HTU red-1 (hover) */
+  --brand-fill: #d41823;  /* red backgrounds behind white text */
+  --brand-fill-strong: #b92932;
   --brand-soft: #fdecec;
   --navy: #031f42;        /* HTU heading-2 */
   --banner: #031f42;      /* behind white text: stays dark navy in both themes */
@@ -41,8 +44,10 @@
   --text: #e8eaed;
   --heading: #f4f5f7;
   --muted: #a0a7b0;
-  --brand: #f0545e;
+  --brand: #f15b65;
   --brand-strong: #ff737b;
+  --brand-fill: #d41823;
+  --brand-fill-strong: #b92932;
   --brand-soft: #3a1a1d;
   --navy: #9db8e0;
   --banner: #16325a;
@@ -71,8 +76,10 @@
     --text: #e8eaed;
     --heading: #f4f5f7;
     --muted: #a0a7b0;
-    --brand: #f0545e;
+    --brand: #f15b65;
     --brand-strong: #ff737b;
+    --brand-fill: #d41823;
+    --brand-fill-strong: #b92932;
     --brand-soft: #3a1a1d;
     --navy: #9db8e0;
     --banner: #16325a;
@@ -104,6 +111,8 @@
   --color-muted: var(--muted);
   --color-brand: var(--brand);
   --color-brand-strong: var(--brand-strong);
+  --color-brand-fill: var(--brand-fill);
+  --color-brand-fill-strong: var(--brand-fill-strong);
   --color-brand-soft: var(--brand-soft);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
@@ -134,7 +143,7 @@ body {
   @apply inline-flex items-center justify-center gap-1.5 rounded-[2px] px-4 py-2 text-sm font-bold transition-colors disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn bg-brand text-white hover:bg-brand-strong;
+  @apply btn bg-brand-fill text-white hover:bg-brand-fill-strong;
 }
 @utility btn-outline {
   @apply btn border border-brand text-brand hover:bg-brand-soft;
@@ -207,7 +216,8 @@ a:hover .w-arrow { translate: 4px 0; }
   .w-reveal {
     animation: w-rise linear both;
     animation-timeline: view();
-    animation-range: entry calc(var(--i, 0) * 8%) entry calc(55% + var(--i, 0) * 8%);
+    /* short range: text is fully solid once about a third of it is on screen (readable, and full contrast) */
+    animation-range: entry calc(var(--i, 0) * 5%) entry calc(30% + var(--i, 0) * 5%);
   }
   .w-step-num {
     animation: w-pop linear both;

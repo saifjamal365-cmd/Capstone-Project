@@ -40,7 +40,7 @@ export function NavList({ path, counts }: { path: string; counts?: NavCounts }) 
               <span className="relative">
                 <Icon name={l.icon} size={22} />
                 {n > 0 && (
-                  <span className="absolute -top-1.5 -right-2.5 min-w-[18px] rounded-full bg-brand px-1 text-center text-[11px] leading-[18px] font-bold text-white">
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[18px] rounded-full bg-brand-fill px-1 text-center text-[11px] leading-[18px] font-bold text-white">
                     {n > 99 ? "99+" : n}
                   </span>
                 )}

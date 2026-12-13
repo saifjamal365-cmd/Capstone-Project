@@ -181,7 +181,7 @@ function TopCard({ p, me }: { p: FullProfile; me: MyProfile }) {
   return (
     <section className="card overflow-hidden">
       <div
-        className="h-28 bg-brand sm:h-36"
+        className="h-28 bg-brand-fill sm:h-36"
         style={{
           backgroundImage:
             "radial-gradient(circle, rgba(255,255,255,.3) 1.4px, transparent 1.6px), linear-gradient(120deg, #e8343f, #8f1820)",

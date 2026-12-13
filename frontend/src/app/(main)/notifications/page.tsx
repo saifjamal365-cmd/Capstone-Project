@@ -75,14 +75,14 @@ async function Notifications() {
                 <>
                   <span
                     className={`grid size-10 shrink-0 place-items-center rounded-full ${
-                      n.type === "warning" ? "bg-brand text-white" : n.is_read ? "bg-surface-2 text-muted" : "bg-brand-soft text-brand"
+                      n.type === "warning" ? "bg-brand-fill text-white" : n.is_read ? "bg-surface-2 text-muted" : "bg-brand-soft text-brand"
                     }`}
                   >
                     <Icon name={ICON[n.type] ?? "bell"} size={18} />
                   </span>
                   <span className={`min-w-0 flex-1 text-sm ${n.is_read ? "" : "font-semibold text-heading"}`}>{n.content}</span>
                   <span className="shrink-0 text-xs text-muted">{timeAgo(n.created_at)}</span>
-                  {!n.is_read && <span className="size-2.5 shrink-0 rounded-full bg-brand" aria-label="New" />}
+                  {!n.is_read && <span className="size-2.5 shrink-0 rounded-full bg-brand-fill" aria-label="New" />}
                 </>
               );
               const cls = `flex items-center gap-3 px-4 py-3 ${n.is_read ? "" : "bg-brand-soft/40"}`;

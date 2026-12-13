@@ -6,7 +6,7 @@ export default function GlobalError({ reset }: { error: Error & { digest?: strin
     <html lang="en">
       <body style={{ fontFamily: "system-ui, sans-serif", display: "grid", placeItems: "center", minHeight: "100vh", margin: 0 }}>
         <div style={{ textAlign: "center", padding: 24 }}>
-          <h1 style={{ color: "#e8343f" }}>HTU NEXTSTEP is having a problem</h1>
+          <h1 style={{ color: "#d41823" }}>HTU NEXTSTEP is having a problem</h1>
           <p>Please try again in a moment.</p>
           <button type="button" onClick={reset} style={{ padding: "8px 16px", cursor: "pointer" }}>
             Try again

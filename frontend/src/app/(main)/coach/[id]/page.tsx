@@ -97,7 +97,7 @@ async function ReportView({ params }: { params: Promise<{ id: string }> }) {
                 <span className="font-mono">{report.scores![k]} / 5</span>
               </p>
               <div className="mt-1 h-2 rounded-full bg-surface-2" aria-hidden>
-                <div className="h-2 rounded-full bg-brand" style={{ width: `${(report.scores![k] / 5) * 100}%` }} />
+                <div className="h-2 rounded-full bg-brand-fill" style={{ width: `${(report.scores![k] / 5) * 100}%` }} />
               </div>
               <p className="mt-0.5 text-xs text-muted">{SCORE_NAMES[k][1]}</p>
             </div>

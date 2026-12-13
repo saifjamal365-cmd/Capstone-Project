@@ -60,7 +60,7 @@ export default function WelcomePage() {
       </header>
 
       <main className="flex-1">
-        <section className="relative overflow-hidden bg-brand text-white">
+        <section className="relative overflow-hidden bg-brand-fill text-white">
           {/* dotted pattern, a nod to the perforated facade of the HTU building (same as the sign-in pages) */}
           <div
             aria-hidden="true"
@@ -75,7 +75,7 @@ export default function WelcomePage() {
           <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#8f1820] via-transparent to-transparent" />
           <div className="relative mx-auto flex max-w-5xl flex-col gap-10 px-6 py-16 md:flex-row md:items-center md:py-20">
             <div className="flex-1">
-              <p style={delay(0)} className="w-rise mb-4 inline-block bg-white px-3 py-1 text-sm font-bold text-brand">
+              <p style={delay(0)} className="w-rise mb-4 inline-block bg-white px-3 py-1 text-sm font-bold text-brand-fill">
                 One HTU journey: student → intern → graduate
               </p>
               <h1 style={delay(120)} className="w-rise max-w-xl text-4xl leading-tight font-semibold sm:text-5xl">
@@ -86,7 +86,7 @@ export default function WelcomePage() {
                 one profile that grows with you from first year to first job.
               </p>
               <div style={delay(400)} className="w-rise mt-8 flex flex-wrap gap-3">
-                <Link href="/signup" className="btn bg-white px-6 py-3 text-base text-brand hover:bg-white/90">
+                <Link href="/signup" className="btn bg-white px-6 py-3 text-base text-brand-fill hover:bg-white/90">
                   Create your profile <Icon name="chevron" size={16} className="w-arrow" />
                 </Link>
                 <Link href="/login" className="btn border border-white px-6 py-3 text-base text-white hover:bg-white/10">
@@ -129,11 +129,11 @@ export default function WelcomePage() {
               {/* the path from step 1 to step 3, drawn as you scroll (from the first circle's centre to the last's) */}
               <span
                 aria-hidden="true"
-                className="w-line absolute top-5 left-5 hidden h-0.5 w-[calc(66.667%+10.667px)] bg-brand/30 md:block"
+                className="w-line absolute top-5 left-5 hidden h-0.5 w-[calc(66.667%+10.667px)] bg-brand-fill/30 md:block"
               />
               {JOURNEY.map((j, i) => (
                 <li key={j.stage} style={order(i)} className="w-reveal relative flex gap-4 md:flex-col md:gap-3">
-                  <span style={order(i)} className="w-step-num flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand font-bold text-white">
+                  <span style={order(i)} className="w-step-num flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-fill font-bold text-white">
                     {i + 1}
                   </span>
                   <div>

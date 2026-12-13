@@ -78,7 +78,7 @@ export function AssistantChat() {
         )}
         {turns.map((t, i) =>
           t.role === "user" ? (
-            <div key={i} className="ml-auto w-fit max-w-[85%] rounded-lg bg-brand px-3 py-2 text-sm whitespace-pre-wrap text-white">
+            <div key={i} className="ml-auto w-fit max-w-[85%] rounded-lg bg-brand-fill px-3 py-2 text-sm whitespace-pre-wrap text-white">
               {t.content}
             </div>
           ) : (

@@ -68,7 +68,7 @@ async function Inbox() {
                 {c.last_body ? `${c.last_sender === me.id ? "You: " : ""}${c.last_body}` : "No messages yet"}
               </span>
             </span>
-            {c.unread && <span className="size-2.5 shrink-0 rounded-full bg-brand" aria-label="Unread" />}
+            {c.unread && <span className="size-2.5 shrink-0 rounded-full bg-brand-fill" aria-label="Unread" />}
           </InboxItem>
         </li>
       ))}

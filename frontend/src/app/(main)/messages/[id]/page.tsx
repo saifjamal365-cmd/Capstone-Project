@@ -154,7 +154,7 @@ async function Chat({ params, searchParams }: PageProps<"/messages/[id]">) {
                   <>
                     <div
                       className={`max-w-[75%] px-3 py-2 text-sm whitespace-pre-line shadow-sm ${
-                        mine ? "rounded-l-lg rounded-tr-lg bg-brand text-white" : "rounded-r-lg rounded-tl-lg bg-surface"
+                        mine ? "rounded-l-lg rounded-tr-lg bg-brand-fill text-white" : "rounded-r-lg rounded-tl-lg bg-surface"
                       }`}
                     >
                       {m.body}
