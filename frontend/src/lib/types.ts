@@ -17,6 +17,7 @@ export type MyProfile = ProfileSummary & {
   is_active: boolean;
   verification: Verification;
   bio: string | null;
+  linkedin_url: string | null;
   university_email: string | null;
   verified_alt_email: string | null;
   career_goal: string | null;

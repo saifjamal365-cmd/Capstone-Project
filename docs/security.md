@@ -90,6 +90,10 @@ Running these tests without the fix makes them fail, so they really guard agains
 - **Profile text reaches the AI models.** Members' own words (headlines, experience) are sent to the Admin
   Assistant's model, so someone could write instructions into their profile. The assistant's tools are read-only
   and its answers go only to admins, so the harm is limited to a wrong answer.
+- **Import from LinkedIn sends the member's PDF text to the AI model (Groq).** Before it is sent, the service
+  removes emails, phone numbers and the contact lines; the PDF is read in memory and never stored; the member
+  sees a preview and saves only what they tick; each member can import 10 times a day. Location, education and
+  the name in the PDF are never imported.
 - **A suspended member cannot delete their own account.** An admin can do it for them.
 
 ## Recommendations

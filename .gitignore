@@ -3,6 +3,8 @@ data/local/
 data/raw/
 data/processed/
 *.pdf
+# the one exception: a made-up LinkedIn-style profile for the AI service tests (no real person)
+!backend/ai-service/tests/fixtures/linkedin-demo.pdf
 *.csv
 *.xlsx
 

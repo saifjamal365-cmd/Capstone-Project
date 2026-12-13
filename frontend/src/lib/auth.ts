@@ -15,7 +15,7 @@ export async function getMyProfile(): Promise<MyProfile | null> {
   const user = await getUser();
   if (!user) return null;
   const supabase = await createClient();
-  // Public columns, plus my private fields (emails, about, goals), which only profile_private() returns.
+  // Public columns, plus my private fields (emails, about, LinkedIn link, goals), which only profile_private() returns.
   const [{ data }, { data: priv }] = await Promise.all([
     supabase
       .from("profiles")
@@ -31,6 +31,7 @@ export async function getMyProfile(): Promise<MyProfile | null> {
   return {
     ...data,
     bio: mine?.bio ?? null,
+    linkedin_url: mine?.linkedin_url ?? null,
     university_email: mine?.university_email ?? null,
     verified_alt_email: mine?.verified_alt_email ?? null,
     career_goal: mine?.career_goal ?? null,

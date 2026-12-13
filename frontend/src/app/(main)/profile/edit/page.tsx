@@ -93,9 +93,14 @@ async function Editor({ searchParams }: { searchParams: PageProps<"/profile/edit
         title="Edit your profile"
         subtitle="Keep it up to date: your journey from first year to your career."
         action={
-          <Link href={`/profile/${me.id}`} className="btn-outline">
-            View profile
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/profile/import" className="btn-outline">
+              <Icon name="upload" size={16} /> Import from LinkedIn
+            </Link>
+            <Link href={`/profile/${me.id}`} className="btn-outline">
+              View profile
+            </Link>
+          </div>
         }
       />
       <nav className="card flex gap-1 overflow-x-auto p-2 text-sm font-semibold" aria-label="Sections">
@@ -253,6 +258,16 @@ function Basics({ me, majors }: { me: MyProfile; majors: string[] }) {
       </div>
       <Field label="About">
         <textarea name="bio" rows={4} defaultValue={me.bio ?? ""} maxLength={2000} className="input" />
+      </Field>
+      <Field label="LinkedIn profile link (optional)" hint="Shown as a LinkedIn button on your profile.">
+        <input
+          name="linkedin_url"
+          type="url"
+          defaultValue={me.linkedin_url ?? ""}
+          maxLength={200}
+          placeholder="https://www.linkedin.com/in/your-name"
+          className="input"
+        />
       </Field>
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Stage" hint="Changing it adds a step to your journey.">

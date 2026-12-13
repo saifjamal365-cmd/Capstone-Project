@@ -6,6 +6,7 @@ cannot ask for someone else's suggestions):
   POST /search?q=...               people closest in meaning to a sentence (embeddings + pgvector)
   POST /questions/similar          Q&A questions already asked that mean the same as a new one (app/questions.py)
   POST /assistant/chat             the Admin Assistant agent (app/assistant.py, GPT-OSS 120B on Groq)
+  POST /linkedin/import           reads a member's LinkedIn PDF into profile fields to check (app/linkedin.py)
   POST /coach/sessions             starts an Interview Coach practice interview, returns a short-lived ticket
   WS   /coach/live?ticket=...      the live voice conversation (app/coach_live.py); the browser connects directly
   POST /insights/refresh           works out the career insights (app/insights.py), saves them in career_insights
@@ -25,7 +26,11 @@ from pathlib import Path
 from uuid import UUID
 
 import asyncio
+import base64
+import binascii
 import json
+from collections import defaultdict
+from datetime import date
 
 from fastapi import FastAPI, Header, HTTPException, Query, WebSocket, WebSocketDisconnect
 from typing import Literal
@@ -34,7 +39,7 @@ from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from . import db
-from . import assistant, coach
+from . import assistant, coach, linkedin
 from .coach_live import LiveCoach
 from .embeddings import CachedEmbedder
 from .insights import build as build_insights
@@ -252,6 +257,50 @@ def assistant_chat(req: AssistantRequest, x_service_key: str = Header(default=""
         "model": settings.assistant_model,
         "took_ms": round((time.perf_counter() - started) * 1000),
     }
+
+
+# ---------- Import from LinkedIn ----------
+
+class LinkedInRequest(BaseModel):
+    profile_id: UUID
+    pdf_base64: str = Field(min_length=10, max_length=4_300_000)
+
+
+LINKEDIN_IMPORTS_PER_DAY = 10
+_linkedin_used: dict[tuple[str, date], int] = defaultdict(int)
+
+
+@app.post("/linkedin/import")
+def linkedin_import(req: LinkedInRequest, x_service_key: str = Header(default="")) -> dict:
+    """Reads the member's own LinkedIn PDF and returns the fields to preview. Nothing is saved, and the PDF is
+    not kept: the website saves only what the member ticks."""
+    _check_key(x_service_key)
+    if not settings.groq_api_key:
+        raise HTTPException(503, "Import from LinkedIn is not set up (GROQ_API_KEY).")
+    key = (str(req.profile_id), date.today())
+    if _linkedin_used[key] >= LINKEDIN_IMPORTS_PER_DAY:
+        raise HTTPException(429, "You have imported many times today. Please try again tomorrow.")
+    try:
+        data = base64.b64decode(req.pdf_base64, validate=True)
+    except (binascii.Error, ValueError):
+        raise HTTPException(422, "The file could not be read.")
+    started = time.perf_counter()
+    try:
+        text = linkedin.pdf_text(data)
+    except linkedin.NotReadable as e:
+        raise HTTPException(422, str(e))
+    _linkedin_used[key] += 1
+    try:
+        fields = linkedin.extract(text, _chat_create(), model=settings.assistant_model)
+    except Exception as e:   # the model provider is busy or down, or the answer was not JSON
+        log.warning("LinkedIn import failed: %s", type(e).__name__)
+        if getattr(e, "status_code", None) == 429:
+            raise HTTPException(429, "The AI is busy right now. Please try again in a minute.")
+        raise HTTPException(502, "The AI could not read your profile. Please try again.")
+    if not fields["experiences"] and not fields["skills"] and not fields["about"]:
+        raise HTTPException(422, "We could not find a LinkedIn profile in this PDF. Use LinkedIn's own Save to PDF.")
+    return {**fields, "linkedin_url": linkedin.linkedin_link(text),
+            "took_ms": round((time.perf_counter() - started) * 1000)}
 
 
 # ---------- Interview Coach ----------

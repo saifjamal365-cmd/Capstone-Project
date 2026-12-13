@@ -45,7 +45,8 @@ export async function createProfile(_prev: OnboardingState, form: FormData): Pro
   if (error || !profile) return { error: error?.message ?? "Could not save your profile." };
 
   await addSkills(profile.id, splitList(form.get("skills")));
-  redirect(`/profile/${profile.id}`);
+  // Next: fill in experience and skills, from a LinkedIn PDF or by hand.
+  redirect("/profile/import?welcome=1");
 }
 
 /** "This is me": link an imported profile to the signed-in account. The team checks it before it is verified. */
