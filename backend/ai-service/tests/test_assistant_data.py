@@ -96,9 +96,19 @@ def test_data_tools_and_rules_only_when_the_data_is_set_up():
     fake = script(NS(content="Hi", tool_calls=None))
     run([{"role": "user", "content": "Hi"}], [], fake, today=TODAY, data=FakeData())
     names = [t["function"]["name"] for t in fake.sent[0]["tools"]]
-    assert names[-2:] == ["describe_data", "query_data"] and len(names) == 8
+    assert names[-1] == "query_data" and len(names) == 7          # the data map is in the instructions
     rules = fake.sent[0]["messages"][0]["content"]
-    assert "describe_data" in rules and "anonymous question" in rules and "13 December 2026" in rules
+    assert "anonymous question" in rules and "13 December 2026" in rules
+    assert "- questions: Community questions." in rules and "question_id uuid" in rules
+
+
+def test_describe_tool_comes_back_when_the_data_map_cannot_be_read():
+    class NoMap(FakeData):
+        def describe(self):
+            return {"error": "The community data is not available right now."}
+    fake = script(NS(content="Hi", tool_calls=None))
+    run([{"role": "user", "content": "Hi"}], [], fake, today=TODAY, data=NoMap())
+    assert [t["function"]["name"] for t in fake.sent[0]["tools"]][-2:] == ["describe_data", "query_data"]
 
 
 def test_agent_describes_queries_and_links_the_people_it_names():

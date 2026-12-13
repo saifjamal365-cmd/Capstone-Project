@@ -212,7 +212,8 @@ def questions_similar(req: SimilarRequest, x_service_key: str = Header(default="
 
 class ChatTurn(BaseModel):
     role: Literal["user", "assistant"]
-    content: str = Field(min_length=1, max_length=4000)
+    content: str = Field(min_length=1, max_length=8000)
+    notes: str = Field(default="", max_length=4000)     # how an earlier answer was found (never shown to the admin)
 
 
 class AssistantRequest(BaseModel):
@@ -271,6 +272,7 @@ def assistant_chat(req: AssistantRequest, x_service_key: str = Header(default=""
         "reply": reply.text,
         "steps": reply.steps,
         "people": reply.people,
+        "notes": reply.notes,
         "model": settings.assistant_model,
         "took_ms": round((time.perf_counter() - started) * 1000),
     }
