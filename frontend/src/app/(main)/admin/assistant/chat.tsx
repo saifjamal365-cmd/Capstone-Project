@@ -11,7 +11,11 @@ const EXAMPLES = [
   "Where is Demo Graduate now?",
   "How many 2024 graduates have a job, and in which fields?",
   "Which companies employ our Cyber Security graduates right now?",
-  "What are the top skills of graduates working in Data & AI?",
+  "How long after graduating do our graduates get their first job?",
+  "How many interns were later hired by the company they interned at?",
+  "Which questions have no answer yet?",
+  "Who are the most active mentors, and in which majors?",
+  "How many new members joined each month?",
 ];
 
 // What each tool did, in plain words, shown under the answer so the admin can see where it came from.
@@ -22,9 +26,12 @@ const STEP_LABEL: Record<string, string> = {
   count_people: "Counted people",
   top_skills: "Checked skills",
   overview: "Looked at the overview",
+  describe_data: "Checked what data exists",
+  query_data: "Queried the data",
 };
 
 function stepText(s: AssistantStep) {
+  if (s.tool === "query_data") return `${STEP_LABEL.query_data}: ${String(s.args.purpose ?? "")} → ${s.result}`;
   const shown = Object.entries(s.args)
     .filter(([k]) => k !== "person_id" && k !== "limit")
     .map(([k, v]) => (k === "name" ? `"${v}"` : `${k.replace(/_/g, " ")}: ${v}`))
@@ -65,7 +72,7 @@ export function AssistantChat() {
         {!turns.length && (
           <div className="py-6 text-center">
             <Icon name="sparkle" size={32} className="mx-auto text-brand" />
-            <p className="mt-2 font-bold text-heading">Ask anything about the people on HTU NEXTSTEP</p>
+            <p className="mt-2 font-bold text-heading">Ask anything about the HTU NEXTSTEP community</p>
             <p className="text-sm text-muted">For example:</p>
             <div className="mt-3 flex flex-wrap justify-center gap-2">
               {EXAMPLES.map((e) => (
@@ -106,7 +113,14 @@ export function AssistantChat() {
                   </summary>
                   <ol className="mt-1 list-decimal space-y-0.5 pl-5">
                     {t.steps.map((s, j) => (
-                      <li key={j}>{stepText(s)}</li>
+                      <li key={j}>
+                        {stepText(s)}
+                        {typeof s.args.sql === "string" && (
+                          <pre className="mt-0.5 overflow-x-auto rounded bg-surface-2 p-2 font-mono text-[11px] whitespace-pre-wrap">
+                            {s.args.sql}
+                          </pre>
+                        )}
+                      </li>
                     ))}
                   </ol>
                 </details>
