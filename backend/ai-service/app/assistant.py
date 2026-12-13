@@ -512,6 +512,31 @@ def _ask(create: Callable[..., Any], **kw: Any) -> Any:
         return create(**retry)
 
 
+# Internal names must never reach the admin: snake_case names (columns, views, tools), "x = true" conditions,
+# and SQL. The instructions already say so; this check makes sure of it.
+_INTERNAL = re.compile(r"`[^`\n]{1,80}`|\b[a-z]+(?:_[a-z0-9]+)+\b|\b\w+\s*(?:=|!=|<>)\s*(?:true|false|null)\b"
+                       r"|\bselect\b[^\n]{0,300}?\bfrom\b", re.I)
+
+
+def _internal_names(text: str) -> list[str]:
+    return list(dict.fromkeys(m.group(0) for m in _INTERNAL.finditer(text)))
+
+
+def _plain(text: str) -> str:
+    """Last resort: drop brackets that hold internal names, then turn any left into plain words."""
+    text = re.sub(r"\s*[(\[][^()\[\]\n]*?(?:`|\b[a-z]+_[a-z0-9_]+\b|\s*=\s*(?:true|false|null)\b)[^()\[\]\n]*?[)\]]",
+                  "", text, flags=re.I)
+    text = re.sub(r"\b(\w+)\s*(?:=|!=|<>)\s*(?:true|false|null)\b", r"\1", text, flags=re.I)
+    text = re.sub(r"\b[a-z]+(?:_[a-z0-9]+)+\b", lambda m: m.group(0).replace("_", " "), text, flags=re.I)
+    return text.replace("`", "")
+
+
+def _language(text: str) -> str:
+    """Arabic when at least half the words are Arabic (names are often in Latin letters: "شو مهارات Saif Hamadah")."""
+    arabic = len(re.findall(r"[\u0600-\u06ff]+", text))
+    return "Arabic" if arabic and arabic >= len(re.findall(r"[A-Za-z]+", text)) else "English"
+
+
 def run(history: list[dict], people: list[Person], create: Callable[..., Any], *,
         today: date | None = None, model: str = MODEL, max_steps: int = MAX_STEPS, data: Any = None,
         effort: str = REASONING) -> Reply:
@@ -527,6 +552,9 @@ def run(history: list[dict], people: list[Person], create: Callable[..., Any], *
             tools += DATA_TOOLS
     messages: list[dict] = [{"role": "system", "content": system_prompt(today or date.today(), data is not None, schema)},
                             *_history(history)]
+    lang = _language(history[-1]["content"]) if history else "English"
+    messages.append({"role": "system", "content": f"The admin's latest message is in {lang}: write your answer in "
+                                                  f"{lang} (names of people and companies stay as in the data)."})
     reply = Reply(text="")
     opened: dict[str, str] = {}
     notes: list[str] = []
@@ -559,6 +587,24 @@ def run(history: list[dict], people: list[Person], create: Callable[..., Any], *
                 opened.update(_named_people(result))
             messages.append({"role": "tool", "tool_call_id": c.id, "name": c.function.name,
                              "content": json.dumps(result, ensure_ascii=False, default=str)})
+    leaks = _internal_names(reply.text)
+    if leaks:
+        # One rewrite by the model (it keeps the meaning and the language); if names are still there, plain words.
+        notes.append("answer rewritten without internal names")
+        try:
+            msg = _ask(create, model=model, tools=tools, tool_choice="none", reasoning_effort="low",
+                       include_reasoning=False, max_completion_tokens=4096, messages=[
+                           *messages, {"role": "assistant", "content": reply.text},
+                           {"role": "system", "content": "Rewrite your last answer for the admin with the same facts, "
+                            f"in {lang}, but without internal names ({', '.join(leaks[:8])}): say what they mean in "
+                            "plain words. No SQL, no code, no field names. Reply with the new answer only."}],
+                       ).choices[0].message
+            if (msg.content or "").strip():
+                reply.text = msg.content.strip()
+        except Exception:  # noqa: BLE001 - the plain-words step below still cleans the answer
+            pass
+        if _internal_names(reply.text):
+            reply.text = _plain(reply.text)
     reply.people = [{"id": i, "name": n} for i, n in opened.items()]
     reply.notes = "; ".join(notes)[:3500]
     return reply

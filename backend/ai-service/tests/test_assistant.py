@@ -128,7 +128,8 @@ def test_agent_chains_tools_and_reports_who_was_opened():
     r = run(history, PEOPLE, fake, today=TODAY)
     assert [s["tool"] for s in r.steps] == ["find_person", "get_person"]
     assert r.people == [{"id": "a1", "name": "Abdullah Mohammad"}] and "Zain" in r.text
-    assert fake.sent[0]["messages"][1:] == history                     # the whole chat is sent, after the rules
+    assert fake.sent[0]["messages"][1:-1] == history                   # the whole chat is sent, after the rules
+    assert fake.sent[0]["messages"][-1]["role"] == "system"            # then the language to answer in
 
 
 def test_agent_must_answer_after_too_many_steps_and_survives_bad_arguments():
@@ -279,3 +280,37 @@ def test_notes_handle_tools_whose_people_is_a_number_and_majors_skip_unknown():
                   NS(content="Python is the most common skill.", tool_calls=None))
     r = run([{"role": "user", "content": "Top skills?"}], PEOPLE, fake, today=TODAY)
     assert r.notes == "top_skills(limit=2) -> 2 skills"
+
+
+# ---------- no internal names in answers; the admin's language ----------
+
+def test_internal_names_are_rewritten_out_of_the_answer():
+    leaked = "6 interns were hired by the company they interned at (first_job_at_internship_company = true)."
+    fake = script(NS(content=leaked, tool_calls=None),
+                  NS(content="6 interns were hired by the company where they interned.", tool_calls=None))
+    r = run([{"role": "user", "content": "How many interns got hired by their internship company?"}], PEOPLE, fake,
+            today=TODAY)
+    assert r.text == "6 interns were hired by the company where they interned."
+    ask = fake.sent[1]["messages"][-1]["content"]
+    assert "first_job_at_internship_company" in ask and "English" in ask and fake.sent[1]["tool_choice"] == "none"
+    assert r.notes.endswith("answer rewritten without internal names")
+
+
+def test_names_left_after_the_rewrite_become_plain_words():
+    fake = script(NS(content="Found them with query_data (has_job = true).", tool_calls=None),
+                  NS(content="I used `members` where has_job = true.", tool_calls=None))
+    r = run([{"role": "user", "content": "Who has a job?"}], PEOPLE, fake, today=TODAY)
+    assert not assistant._internal_names(r.text) and "has job" in r.text and "`" not in r.text
+    clean = "Saif Damra works at Zain Jordan (since March 2024)."
+    assert assistant._internal_names(clean) == [] and assistant._plain(clean) == clean
+
+
+def test_the_answer_language_follows_the_latest_question():
+    assert assistant._language("Howmany canditates get the job directly after the intern") == "English"
+    assert assistant._language("وين سيف حاليا") == "Arabic"
+    assert assistant._language("شو مهارات Saif Hamadah؟") == "Arabic"
+    assert assistant._language("Where is سيف now?") == "English"
+    fake = script(NS(content="Hi", tool_calls=None))
+    run([{"role": "user", "content": "وين سيف"}, {"role": "assistant", "content": "..."},
+         {"role": "user", "content": "How many graduates?"}], PEOPLE, fake, today=TODAY)
+    assert "is in English" in fake.sent[0]["messages"][-1]["content"]
