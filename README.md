@@ -101,6 +101,31 @@ Good to know:
   `npx supabase db push --db-url "<session pooler address>"` from `backend/`.
 - **Demo accounts online** have their own passwords, different from the local ones in `frontend/.env.example`.
 
+## Automatic checks (CI)
+
+Every pull request and every change on `main` runs four checks on GitHub Actions (`.github/workflows/ci.yml`):
+
+| Check | What it proves |
+|---|---|
+| Website (lint + types) | the website code has no lint or TypeScript errors |
+| AI service (pytest) | the matching, search, insights, assistant and Interview Coach logic (database and Groq replaced by stubs) |
+| Database security rules | every Row Level Security rule, on a fresh database with all migrations |
+| Website tests (Playwright) | a real Chrome browser signs in and does the main tasks on a fresh local Supabase filled with made-up data (`backend/supabase/tests/e2e_seed.sql`) |
+
+### Run the website tests on your computer
+
+The tests use the local test accounts, never the live site. With the local database and the website running:
+
+```bash
+cd frontend
+npx playwright install chromium        # first time only
+E2E_SERVICE_ROLE_KEY=<SERVICE_ROLE_KEY from `npx supabase status -o env`> npm run test:e2e
+```
+
+Everything the tests write starts with `[e2e]` and is removed at the end (that is what the service key is for), so
+your local data stays as it was. The tests are in `frontend/e2e/`: visitor (welcome page, sign-in, sign-up), member
+(profile, search, mentors, posts, Q&A, messages, Interview Coach, no admin access) and admin.
+
 ## Test the database security rules
 
 ```bash
