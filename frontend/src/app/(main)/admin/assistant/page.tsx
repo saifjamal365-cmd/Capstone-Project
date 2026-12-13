@@ -12,7 +12,7 @@ export default function AdminAssistantPage() {
       <PageHeader
         icon="sparkle"
         title="Admin Assistant"
-        subtitle="Ask about HTU students, interns and graduates in plain words. The assistant looks up the platform's data and asks you back when something is unclear."
+        subtitle="Ask about HTU students, interns and graduates, and everything on the platform: careers, mentoring, questions, events, referrals and activity. The assistant only reads the data, shows how it found each answer, and asks you back when something is unclear. Private messages, coach sessions and anonymous askers stay private."
       />
       <Suspense fallback={<div className="card h-96 animate-pulse" />}>
         <Gate />

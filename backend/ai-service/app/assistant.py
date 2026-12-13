@@ -1,4 +1,4 @@
-"""Admin Assistant: an agent that answers the HTU careers team's questions about people on HTU NEXTSTEP.
+"""Admin Assistant: an agent that answers the HTU careers team's questions about the HTU NEXTSTEP community.
 
 The model (GPT-OSS 120B on Groq) never reads the database itself. It gets a list of tools (below), decides which
 to call and with what, reads the results, may call more tools or ask the admin a question back (for example
@@ -10,9 +10,14 @@ to call and with what, reads the results, may call more tools or ask the admin a
   count_people     how many people match the filters, optionally split by a column
   top_skills       the most common skills in a group
   overview         totals by stage, and the majors, job fields and roles the filters understand
+  describe_data    the read-only views of the whole community (see community.py)
+  query_data       one read-only SQL query over those views: Q&A, posts, events, resources, referrals,
+                   company tips, mentoring, career paths, activity over time
 
-The tools work on the member profiles loaded from the database for each question (one SQL query). Only
-professional information is used: the database holds no grades, phone numbers or home addresses.
+The people tools work on the member profiles loaded from the database for each question (one SQL query). The two
+data tools read privacy-safe views through a read-only database role. Only professional information is used: the
+database holds no grades, phone numbers or home addresses, and the views hide message text, Interview Coach
+sessions and the authors of anonymous questions.
 """
 from __future__ import annotations
 
@@ -30,7 +35,7 @@ from .insights import FIELDS, OTHER, ROLES, WORK, is_student_activity, job_field
 from .matching import Experience, Person
 
 MODEL = "openai/gpt-oss-120b"
-MAX_STEPS = 8            # tool calls per question before the agent must answer
+MAX_STEPS = 10           # tool calls per question before the agent must answer
 LIST_LIMIT = 25          # most people a list returns
 GROUP_LIMIT = 15         # most groups a split returns
 FIELD_NAMES = list(dict.fromkeys(name for name, _ in FIELDS)) + [OTHER]
@@ -205,7 +210,22 @@ TOOLS = [
 ]
 
 
-def run_tool(name: str, args: dict, people: list[Person]) -> dict:
+DATA_TOOLS = [
+    _tool("describe_data", "Lists the read-only views of everything on HTU NEXTSTEP (members, skills, experiences, "
+          "career paths, projects, milestones, connections, posts, questions and answers, events, resources, "
+          "referrals, company tips, message and Interview Coach activity, reports) and what each column means. "
+          "Call it before your first query_data in a conversation.", {}),
+    _tool("query_data", "Runs ONE read-only PostgreSQL SELECT over the views from describe_data and returns at most "
+          "200 rows. Use it for anything the people tools cannot answer. Prefer count/group by over long lists.",
+          {"purpose": {"type": "string", "description": "What the query finds, in a few plain words for the admin, "
+                                                        "e.g. 'Unanswered questions by tag'."},
+           "sql": {"type": "string", "description": "One SELECT (or WITH ... SELECT) using only the view and column "
+                                                    "names from describe_data."}},
+          ["purpose", "sql"]),
+]
+
+
+def run_tool(name: str, args: dict, people: list[Person], data: Any = None) -> dict:
     by_id = {p.id: p for p in people}
     filters = {k: v for k, v in args.items() if k in _FILTERS and v not in (None, "")}
     if name == "find_person":
@@ -247,12 +267,40 @@ def run_tool(name: str, args: dict, people: list[Person]) -> dict:
             "job_fields": FIELD_NAMES,
             "roles": {rid: title for rid, title, _ in ROLES},
         }
+    if name in ("describe_data", "query_data") and data is not None:
+        return data.describe() if name == "describe_data" else data.query(str(args.get("sql", "")))
     return {"error": f"Unknown tool {name}."}
 
 
 # ---------- the agent loop ----------
 
-def system_prompt(today: date) -> str:
+DATA_RULES = """
+Two kinds of tools:
+- People tools (find_person, get_person, search_people, count_people, top_skills, overview): exact and fast for
+  people, their studies, jobs, internships and skills. Always use them for a named person.
+- Community data tools (describe_data, query_data): read-only views of everything else on HTU NEXTSTEP: questions
+  and answers, posts, events, resources, referrals, company tips, mentoring, connections, career paths (first
+  internship, first job, time to first job, internships that became jobs), and activity over time.
+
+How to use query_data:
+- Call describe_data once before your first query in a conversation, then use only the views and columns it lists.
+- Write one PostgreSQL SELECT (or WITH ... SELECT). It is read-only and returns at most 200 rows, so count and
+  group in SQL (count, avg, group by, date_trunc('month', ...)) instead of fetching rows to count them yourself.
+  Add order by and a limit for lists.
+- Show names, never ids: join assistant views on member_id (author_id, requester_id, referrer_id, posted_by and
+  uploaded_by are member ids too).
+- For employment questions use career_paths, or experiences with is_work = true. For "how long after graduating"
+  use months_to_graduate_job and give the median (percentile_cont(0.5)) and how many people it is based on.
+- If a query fails, read the error, fix the SQL and try again (at most twice). If it still fails, say so.
+- Give "purpose" in a few plain words; the admin sees it with the query. In the answer, use plain words, never
+  view or column names.
+- Private on purpose: message text and who talks to whom, who practised with the Interview Coach and their
+  results, and who asked an anonymous question. Only counts exist for messages and coach sessions. Never try to
+  work these out; if asked, say they are private.
+"""
+
+
+def system_prompt(today: date, with_data: bool = False) -> str:
     return f"""You are the Admin Assistant of HTU NEXTSTEP, the career platform of Al Hussein Technical University (HTU).
 You help the HTU careers team understand where HTU students, interns and graduates are and what they do.
 Today is {today:%d %B %Y}.
@@ -275,7 +323,7 @@ How you work:
   of counts, start with one sentence giving that total.
 - Never add details the tools did not give (for example "full-time", salaries or reasons).
 - Only answer questions about HTU NEXTSTEP data and HTU careers. Politely decline anything else.
-
+{DATA_RULES if with_data else ""}
 How you write:
 - Short and clear, plain text. Use "- " for lists. No tables, no headings, no bold.
 - Never show internal ids. Dates as month and year (e.g. March 2024).
@@ -291,7 +339,7 @@ class Reply:
 
 def _summary(name: str, result: dict) -> str:
     if "error" in result:
-        return "not found"
+        return "query error" if name == "query_data" else "not found"
     if name in ("find_person", "search_people"):
         return f"{result['total']} found"
     if name == "get_person":
@@ -300,19 +348,35 @@ def _summary(name: str, result: dict) -> str:
         return f"{result['count']} people"
     if name == "top_skills":
         return f"{len(result['skills'])} skills"
+    if name == "describe_data":
+        return f"{len(result.get('views', {}))} views"
+    if name == "query_data":
+        n = result.get("row_count", 0)
+        return f"{n} row{'' if n == 1 else 's'}" + (" (cut short)" if result.get("truncated") else "")
     return "done"
 
 
+def _named_people(result: dict) -> list[tuple[str, str]]:
+    """Members a short query result names (member_id + full_name), so the page can link to them."""
+    cols = result.get("columns") or []
+    if "full_name" not in cols or "member_id" not in cols or len(result.get("rows") or []) > 10:
+        return []
+    i, n = cols.index("member_id"), cols.index("full_name")
+    return [(str(r[i]), str(r[n])) for r in result["rows"] if r[i] and r[n]]
+
+
 def run(history: list[dict], people: list[Person], create: Callable[..., Any], *,
-        today: date | None = None, model: str = MODEL, max_steps: int = MAX_STEPS) -> Reply:
+        today: date | None = None, model: str = MODEL, max_steps: int = MAX_STEPS, data: Any = None) -> Reply:
     """Answers the last user message. `history` is the chat so far ({"role": "user"|"assistant", "content"}).
     `create` is the chat-completions call (the Groq client's, or a fake one in the tests)."""
-    messages: list[dict] = [{"role": "system", "content": system_prompt(today or date.today())}, *history]
+    messages: list[dict] = [{"role": "system", "content": system_prompt(today or date.today(), data is not None)},
+                            *history]
+    tools = TOOLS + (DATA_TOOLS if data is not None else [])
     reply = Reply(text="")
     opened: dict[str, str] = {}
     for step in range(max_steps + 1):
         last = step == max_steps
-        msg = create(model=model, messages=messages, tools=TOOLS, tool_choice="none" if last else "auto",
+        msg = create(model=model, messages=messages, tools=tools, tool_choice="none" if last else "auto",
                      reasoning_effort="medium", include_reasoning=False, max_completion_tokens=2048,
                      ).choices[0].message
         calls = list(msg.tool_calls or []) if not last else []
@@ -328,12 +392,14 @@ def run(history: list[dict], people: list[Person], create: Callable[..., Any], *
                 args = json.loads(c.function.arguments or "{}")
                 if not isinstance(args, dict):
                     raise ValueError
-                result = run_tool(c.function.name, args, people)
+                result = run_tool(c.function.name, args, people, data)
             except (ValueError, TypeError):
                 args, result = {}, {"error": "The tool arguments were not valid JSON."}
             reply.steps.append({"tool": c.function.name, "args": args, "result": _summary(c.function.name, result)})
             if c.function.name == "get_person" and "id" in result:
                 opened[result["id"]] = result["name"]
+            if c.function.name == "query_data":
+                opened.update(_named_people(result))
             messages.append({"role": "tool", "tool_call_id": c.id, "name": c.function.name,
                              "content": json.dumps(result, ensure_ascii=False, default=str)})
     reply.people = [{"id": i, "name": n} for i, n in opened.items()]

@@ -41,6 +41,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from . import db
 from . import assistant, coach, linkedin
 from .coach_live import LiveCoach
+from .community import CommunityData
 from .embeddings import CachedEmbedder
 from .insights import build as build_insights
 from .matching import Person, public_view, suggest, text_of
@@ -57,6 +58,8 @@ class Settings(BaseSettings):
     embeddings: bool = True        # EMBEDDINGS=false turns the meaning match off (TF-IDF only)
     groq_api_key: str = ""         # the Admin Assistant's model (Groq); empty = assistant off
     assistant_model: str = assistant.MODEL
+    # The read-only "assistant_reader" database role (community views for the Admin Assistant); empty = people tools only
+    assistant_database_url: str = ""
     # Web pages allowed to open the Interview Coach voice connection (comma separated).
     coach_origins: str = "http://127.0.0.1:3000,http://localhost:3000"
     coach_sessions_per_day: int = 5
@@ -113,7 +116,8 @@ app = FastAPI(title="HTU NEXTSTEP AI Service", version="1.1.0", lifespan=lifespa
 @app.get("/health")
 def health() -> dict:
     """Simple check used by hosting (Render) and by our tests."""
-    return {"status": "ok", "service": "htu-nextstep-ai", "embeddings": "ready" if meaning.ready else "off"}
+    return {"status": "ok", "service": "htu-nextstep-ai", "embeddings": "ready" if meaning.ready else "off",
+            "assistant_data": "on" if settings.assistant_database_url else "off"}
 
 
 def _check_key(given: str) -> None:
@@ -228,6 +232,19 @@ def _chat_create():
     return _groq.chat.completions.create
 
 
+_community_data: CommunityData | None = None
+
+
+def _community() -> CommunityData | None:
+    """The read-only community views, when ASSISTANT_DATABASE_URL is set."""
+    global _community_data
+    if not settings.assistant_database_url:
+        return None
+    if _community_data is None or _community_data.dsn != settings.assistant_database_url:
+        _community_data = CommunityData(settings.assistant_database_url)
+    return _community_data
+
+
 @app.post("/assistant/chat")
 def assistant_chat(req: AssistantRequest, x_service_key: str = Header(default="")) -> dict:
     """The Admin Assistant: answers an admin's question with tools over the member profiles, or asks one back."""
@@ -242,7 +259,7 @@ def assistant_chat(req: AssistantRequest, x_service_key: str = Header(default=""
     people = db.load_members(settings.database_url)
     history = [t.model_dump() for t in req.messages[-12:]]
     try:
-        reply = assistant.run(history, people, _chat_create(), model=settings.assistant_model)
+        reply = assistant.run(history, people, _chat_create(), model=settings.assistant_model, data=_community())
     except Exception as e:   # the model provider is busy, down or refused the key
         status = getattr(e, "status_code", None)
         log.warning("Assistant failed: %s", e)

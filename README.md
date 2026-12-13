@@ -108,7 +108,7 @@ Every pull request and every change on `main` runs four checks on GitHub Actions
 | Check | What it proves |
 |---|---|
 | Website (lint + types) | the website code has no lint or TypeScript errors |
-| AI service (pytest) | the matching, search, insights, assistant and Interview Coach logic (database and Groq replaced by stubs) |
+| AI service (pytest) | the matching, search, insights, assistant and Interview Coach logic (database and Groq replaced by stubs); set `ASSISTANT_TEST_DATABASE_URL` to also try escape attempts against the real read-only role |
 | Database security rules | every Row Level Security rule, on a fresh database with all migrations |
 | Website tests (Playwright) | a real Chrome browser signs in and does the main tasks on a fresh local Supabase filled with made-up data (`backend/supabase/tests/e2e_seed.sql`) |
 

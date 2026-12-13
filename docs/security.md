@@ -33,6 +33,13 @@ row-level security), the AI service (FastAPI) and the hosting set-up.
 - **AI service:**
   - Every call needs the service key, compared in constant time.
   - The Admin Assistant re-checks in the database that the caller is an active admin.
+  - The Admin Assistant's own SQL queries (its query_data tool) run as a separate database role,
+    `assistant_reader`, with its own password (`ASSISTANT_DATABASE_URL`). That role can only read the privacy-safe
+    views in the `assistant` schema; its transactions are read-only and each statement stops after 3 seconds.
+    The views leave out emails, location, message text and who talks to whom, who practised with the Interview
+    Coach (and their results), the private note of referrals, and who asked anonymous questions. Tested in
+    `rls_test.sql` and `test_assistant_data.py` (escape attempts such as switching role, reading other schemas,
+    writing and slow queries are all refused).
   - Interview Coach tickets are signed, single-use and expire after 10 minutes. The live connection only
     accepts the website's own address (origin check), and there is a daily limit per member.
   - Search by meaning and mentor suggestions already used only the basics of restricted profiles.
@@ -89,7 +96,8 @@ Running these tests without the fix makes them fail, so they really guard agains
   the site, as designed for graduates whose HTU email was closed.
 - **Profile text reaches the AI models.** Members' own words (headlines, experience) are sent to the Admin
   Assistant's model, so someone could write instructions into their profile. The assistant's tools are read-only
-  and its answers go only to admins, so the harm is limited to a wrong answer.
+  and its answers go only to admins, so the harm is limited to a wrong answer. Even a tricked query cannot reach
+  more than the `assistant` views, because the database role, not the model, decides what can be read.
 - **Import from LinkedIn sends the member's PDF text to the AI model (Groq).** Before it is sent, the service
   removes emails, phone numbers and the contact lines; the PDF is read in memory and never stored; the member
   sees a preview and saves only what they tick; each member can import 10 times a day. Location, education and

@@ -413,4 +413,41 @@ do $$ begin
   if not exists (select 1 from profiles where id = '10000000-0000-0000-0000-00000000000b') then raise exception 'FAIL: other member removed'; end if;
 end $$;
 
+-- Admin Assistant views: the reader role gets the "assistant" views only, and private parts stay hidden
+insert into questions (author_id, title, is_anonymous)
+  values ('10000000-0000-0000-0000-00000000000b', 'Anonymous test question', true);
+set role assistant_reader;
+do $$ begin
+  if (select count(*) from assistant.members) < 1 then raise exception 'FAIL: reader cannot read the members view'; end if;
+  if not exists (select 1 from assistant.questions where title = 'Anonymous test question') then raise exception 'FAIL: question missing'; end if;
+  if exists (select 1 from assistant.questions where title = 'Anonymous test question' and author_id is not null) then
+    raise exception 'FAIL: anonymous author shown'; end if;
+  begin perform 1 from public.messages limit 1; raise exception 'FAIL: reader read messages';
+  exception when insufficient_privilege then null; end;
+  begin perform 1 from public.profiles limit 1; raise exception 'FAIL: reader read profiles';
+  exception when insufficient_privilege then null; end;
+  begin perform 1 from public.coach_sessions limit 1; raise exception 'FAIL: reader read coach sessions';
+  exception when insufficient_privilege then null; end;
+  begin perform 1 from auth.users limit 1; raise exception 'FAIL: reader read sign-ins';
+  exception when insufficient_privilege then null; end;
+  begin insert into assistant.companies (name) values ('Hack Co'); raise exception 'FAIL: reader wrote through a view';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+set role authenticated;
+set test.uid = '00000000-0000-0000-0000-00000000000b';
+do $$ begin
+  begin perform 1 from assistant.members limit 1; raise exception 'FAIL: members can read the assistant views';
+  exception when insufficient_privilege then null; end;
+end $$;
+reset role;
+do $$ begin
+  if exists (select 1 from information_schema.columns where table_schema = 'assistant'
+              and column_name in ('university_email', 'verified_alt_email', 'auth_user_id', 'avatar_url', 'privacy',
+                                  'note', 'transcript', 'notes', 'speech', 'report', 'sender_id', 'profile_id', 'conversation_id')) then
+    raise exception 'FAIL: a private column is in the assistant views'; end if;
+  if exists (select 1 from information_schema.columns where table_schema = 'assistant' and table_name = 'members'
+              and column_name = 'location') then raise exception 'FAIL: member location in the assistant views'; end if;
+end $$;
+
 select 'ALL SECURITY TESTS PASSED' as result;
